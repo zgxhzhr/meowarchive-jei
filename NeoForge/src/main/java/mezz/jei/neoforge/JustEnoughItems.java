@@ -28,6 +28,11 @@ public class JustEnoughItems {
 		JustEnoughItemsClientSafeRunner clientSafeRunner = new JustEnoughItemsClientSafeRunner(networkHandler, subscriptions);
 		if (dist.isClient()) {
 			clientSafeRunner.registerClient();
+			// Modified by MeowArchive: debug trigger + progress bar for recipe image export
+			eventBus.addListener(mezz.jei.neoforge.export.RecipeDumpTrigger::onClientTick);
+			eventBus.addListener(mezz.jei.neoforge.export.RecipeDumpTrigger::onRenderGui);
 		}
 	}
 }
+
+

@@ -1,5 +1,7 @@
 package mezz.jei.library.gui.ingredients;
 
+import mezz.jei.library.export.RecipeExportSupport;
+
 import com.mojang.blaze3d.systems.RenderSystem;
 import mezz.jei.api.gui.builder.IIngredientConsumer;
 import mezz.jei.api.ingredients.rendering.IIngredientRenderContext;
@@ -325,6 +327,13 @@ public class RecipeSlot implements IRecipeSlotView, IRecipeSlotDrawable {
 			background.draw(guiGraphics, x, y, IIngredientRenderContext.ICON);
 		}
 
+		// Modified by MeowArchive: recipe export records the slot box and, when the
+		// clean-background mode is on, skips the ingredient/badge/highlight entirely.
+		RecipeExportSupport.recordSlot(x, y, this.rect.getWidth(), this.rect.getHeight());
+		if (RecipeExportSupport.isSkippingIngredients()) {
+			return;
+		}
+
 		RenderSystem.enableBlend();
 
 		Optional<ITypedIngredient<?>> displayedIngredient = getDisplayedIngredient();
@@ -474,3 +483,4 @@ public class RecipeSlot implements IRecipeSlotView, IRecipeSlotDrawable {
 			'}';
 	}
 }
+
