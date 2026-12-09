@@ -44,6 +44,7 @@ public final class RecipeExportSupport {
 
 	public static void begin(boolean skipIngredients, boolean collectSlots) {
 		exporting = true;
+		mezz.jei.common.export.ExportTextCapture.begin();
 		skippingIngredients = skipIngredients;
 		collectingSlots = collectSlots;
 		slots.clear();
@@ -51,6 +52,7 @@ public final class RecipeExportSupport {
 
 	public static void end() {
 		exporting = false;
+		mezz.jei.common.export.ExportTextCapture.end();
 		skippingIngredients = false;
 		collectingSlots = false;
 	}
@@ -66,5 +68,6 @@ public final class RecipeExportSupport {
 		return List.copyOf(slots);
 	}
 }
+
 
 

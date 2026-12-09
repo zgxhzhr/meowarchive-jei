@@ -182,6 +182,11 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             if (layerKey != null && !layerKey.isBlank()) {
                 record.preview = layerKey;
             }
+        // 类别自己画的文字（导出期被拦下，不进底图）
+        for (var t : mezz.jei.common.export.ExportTextCapture.collected()) {
+            record.texts.add(new io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeText(
+                    t.text(), t.x(), t.y()));
+        }
         int i = 0;
         for (RecipeExportSupport.SlotBounds slot : clean.slots()) {
             boolean out = i < roleOut.size() && roleOut.get(i);
@@ -613,6 +618,15 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             return;
         }
         try {
+            // 有序/无序：从原文 type 推导（crafting_shaped / crafting_shapeless）
+            if (raw.has("type")) {
+                String t = raw.get("type").getAsString();
+                if (t.contains("shapeless")) {
+                    record.shapeless = true;
+                } else if (t.contains("shaped")) {
+                    record.shapeless = false;
+                }
+            }
             if (raw.has("processing_time")) {
                 record.processingTime = raw.get("processing_time").getAsInt();
             }

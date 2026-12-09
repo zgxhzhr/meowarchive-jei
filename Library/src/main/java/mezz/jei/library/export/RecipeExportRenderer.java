@@ -79,7 +79,9 @@ public final class RecipeExportRenderer {
 		RenderSystem.applyModelViewMatrix();
 		Lighting.setupFor3DItems();
 
-		GuiGraphics graphics = new GuiGraphics(client, client.renderBuffers().bufferSource());
+		// 导出期用子类 graphics：文字被记录并跳过绘制，底图保持干净
+		GuiGraphics graphics = new mezz.jei.common.export.ExportGuiGraphics(
+				client, client.renderBuffers().bufferSource());
 		// 绘制起点内移：JEI 的底板会画到布局矩形外面几像素，留出余量才不会被裁掉
 		final int pad = padEarly;
 		RecipeExportSupport.begin(skipItems, true);
@@ -158,6 +160,7 @@ public final class RecipeExportRenderer {
 		return new Rendered(image, slots);
 	}
 }
+
 
 
 
