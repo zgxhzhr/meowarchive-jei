@@ -170,8 +170,10 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         });
 
         // 2) 再做布局离屏渲染，拿干净底图与槽位矩形
-        RecipeExportRenderer.Rendered clean = RecipeExportRenderer.render(layout, true);
-        RecipeExportRenderer.Rendered full = RecipeExportRenderer.render(layout, false);
+        RecipeExportRenderer.Rendered clean = RecipeExportRenderer.render(layout, true, true);
+        RecipeExportRenderer.Rendered full = RecipeExportRenderer.render(layout, false, true);
+        // 第三遍：保留文字、抑制物品 → 文字层 = 该图 − 底图（像素级还原游戏字体）
+        RecipeExportRenderer.Rendered textShown = RecipeExportRenderer.render(layout, true, false);
 
             String key = storeImage(collector.assets(), clean.image());
             if (key != null && !key.isBlank()) {
@@ -181,6 +183,11 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             String layerKey = storeImage(collector.assets(), diffLayer(full.image(), clean.image()));
             if (layerKey != null && !layerKey.isBlank()) {
                 record.preview = layerKey;
+            // 文字层：像素级还原游戏内字体，仅预览页使用（不进 JSON）
+            String textKey = storeImage(collector.assets(), diffLayer(textShown.image(), clean.image()));
+            if (textKey != null && !textKey.isBlank()) {
+                record.textsLayer = textKey;
+            }
             }
         // 类别自己画的文字（导出期被拦下，不进底图）
         for (var t : clean.texts()) {

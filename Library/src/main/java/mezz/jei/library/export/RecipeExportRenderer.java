@@ -57,6 +57,14 @@ public final class RecipeExportRenderer {
 	 * @param skipItems true 时只画底板（干净底图），false 时画完整配方
 	 */
 	public static Rendered render(IRecipeLayoutDrawable<?> layout, boolean skipItems) {
+		return render(layout, skipItems, true);
+	}
+
+	/**
+	 * @param skipItems 是否抑制物品
+	 * @param skipText  是否抑制文字（false 时文字正常绘制，用于生成"文字层"图层）
+	 */
+	public static Rendered render(IRecipeLayoutDrawable<?> layout, boolean skipItems, boolean skipText) {
 		Minecraft client = Minecraft.getInstance();
 		Window window = client.getWindow();
 		double guiScale = window.getGuiScale();
@@ -85,8 +93,11 @@ public final class RecipeExportRenderer {
 		Lighting.setupFor3DItems();
 
 		// 导出期用子类 graphics：文字被记录并跳过绘制，底图保持干净
-		GuiGraphics graphics = new mezz.jei.common.export.ExportGuiGraphics(
-				client, client.renderBuffers().bufferSource());
+		// 抑制文字时用子类（记录并跳过）；否则用普通 graphics，让文字正常绘制
+		GuiGraphics graphics = skipText
+				? new mezz.jei.common.export.ExportGuiGraphics(
+						client, client.renderBuffers().bufferSource())
+				: new GuiGraphics(client, client.renderBuffers().bufferSource());
 		// 绘制起点内移：JEI 的底板会画到布局矩形外面几像素，留出余量才不会被裁掉
 		final int pad = padEarly;
 		RecipeExportSupport.begin(skipItems, true);
@@ -175,6 +186,7 @@ public final class RecipeExportRenderer {
 		return new Rendered(image, slots, texts);
 	}
 }
+
 
 
 
