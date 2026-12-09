@@ -7,6 +7,9 @@
 "把配方渲染成图并取出槽位数据"（离屏渲染、物品抑制、类别枚举、命名空间过滤）。单装其中任何一个
 都得不到完整的配方导出能力。
 
+- 本仓库：<https://github.com/zgxhzhr/meowarchive-jei>
+- 导出机：<https://github.com/zgxhzhr/meowarchive>
+
 ## 为什么不是上游 JEI
 
 上游 JEI 没有"导出配方为图片"的能力，且这是上游明确不打算做的方向（它定位是游戏内查看器）。
@@ -95,3 +98,4 @@ MPL-2.0 的实务要求是"被覆盖文件的源码可得"——本仓库就是�
 - 上游仓库：<https://github.com/mezz/JustEnoughItems>
 - 分支基线：`1.21.1`，上游提交 `ad3a87f`
 - 上游文档/API 说明仍适用；本分支只增加导出相关代码
+
