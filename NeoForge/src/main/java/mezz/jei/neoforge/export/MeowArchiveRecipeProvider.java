@@ -445,6 +445,8 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         if (namespace.isBlank()) {
             return true;
         }
+        // 注意：联动模组只放行"机器/合成逻辑"（类别），产出物仍必须属于目标模组，
+        // 否则会把别的模组自己的配方也带进来。
         for (RecipeOutput output : record.outputs) {
             if (matches(output.registerName)) {
                 return true;
