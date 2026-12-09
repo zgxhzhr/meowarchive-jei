@@ -26,6 +26,11 @@ public class JustEnoughItems {
 		networkHandler.registerPacketHandlers(subscriptions);
 
 		JustEnoughItemsClientSafeRunner clientSafeRunner = new JustEnoughItemsClientSafeRunner(networkHandler, subscriptions);
+		// 依赖方向：本 fork 依赖喵呜档案导出机；装了导出机就把配方导出能力注册进去
+		if (dist.isClient() && net.neoforged.fml.ModList.get().isLoaded("meowarchive")) {
+			io.github.zgxhzhr.meowarchive.exporter.recipe.api.RecipeExportApi
+					.register(new mezz.jei.neoforge.export.MeowArchiveRecipeProvider());
+		}
 		if (dist.isClient()) {
 			clientSafeRunner.registerClient();
 			// Modified by MeowArchive: debug trigger + progress bar for recipe image export
@@ -34,5 +39,6 @@ public class JustEnoughItems {
 		}
 	}
 }
+
 
 

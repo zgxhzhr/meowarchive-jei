@@ -187,6 +187,8 @@ fun Configuration.singleFileContents(): Provider<String> =
 		.map { it.asFile.readText() }
 
 dependencies {
+	// 喵呜档案导出机（可选依赖）：本 fork 依赖它，反之不成立
+	compileOnly(files("libs/meowarchive-neoforge-1.21.1-1.8.0.jar"))
 	compileOnly(mezzConfigApiDependency)
 	runtimeOnly(mezzConfigNeoForgeDependency)
 	compileOnly(mezzConfigGuiApiDependency)
@@ -595,3 +597,4 @@ idea {
 		}
 	}
 }
+
