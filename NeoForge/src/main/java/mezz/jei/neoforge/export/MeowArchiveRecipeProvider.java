@@ -329,6 +329,28 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
     }
 
     /** 逐像素相减：完整图里与底图不同的像素保留，其余透明。 */
+    /** 取配方的产出物品命名空间；拿不到返回 null（视为未知，放行）。 */
+    private static String resultNamespace(Object recipe) {
+        try {
+            if (!(recipe instanceof net.minecraft.world.item.crafting.Recipe<?> r)) {
+                return null;
+            }
+            var mc = net.minecraft.client.Minecraft.getInstance();
+            var server = mc.getSingleplayerServer();
+            if (server == null) {
+                return null;
+            }
+            net.minecraft.world.item.ItemStack result = r.getResultItem(server.registryAccess());
+            if (result == null || result.isEmpty()) {
+                return null;
+            }
+            return net.minecraft.core.registries.BuiltInRegistries.ITEM
+                    .getKey(result.getItem()).getNamespace();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     private static java.awt.image.BufferedImage diffLayer(java.awt.image.BufferedImage full,
                                                           java.awt.image.BufferedImage clean) {
         int w = Math.min(full.getWidth(), clean.getWidth());
@@ -446,11 +468,27 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             if (limit > 0 && out.size() >= limit) {
                 break;
             }
+            // 前置过滤 1：类别命名空间既非原版也非目标模组 → 整类跳过，不渲染
+            String uid = category.getRecipeType().getUid().toString();
+            String catNs = uid.contains(":") ? uid.substring(0, uid.indexOf(':')) : uid;
+            boolean vanillaCat = catNs.equals("minecraft");
+            if (!vanillaCat && !catNs.equals(namespace)) {
+                skipped++;
+                continue;
+            }
             java.util.List<?> recipes = manager.createRecipeLookup((RecipeType) category.getRecipeType())
                     .includeHidden().get().toList();
             for (Object recipe : recipes) {
                 if (limit > 0 && out.size() >= limit) {
                     break;
+                }
+                // 前置过滤 2：原版类别按产出物命名空间过滤（不渲染就能判断）
+                if (vanillaCat) {
+                    String outNs = resultNamespace(recipe);
+                    if (outNs != null && !outNs.equals(namespace)) {
+                        skipped++;
+                        continue;
+                    }
                 }
                 out.add(new Entry(category, recipe));
             }

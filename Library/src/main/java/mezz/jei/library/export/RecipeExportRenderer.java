@@ -138,14 +138,18 @@ public final class RecipeExportRenderer {
 
 		List<RecipeExportSupport.SlotBounds> slots = new ArrayList<>();
 		// 采集到多少个、过滤掉多少个，直接打出来，避免再靠猜
-		List<RecipeExportSupport.SlotBounds> rawSlots = RecipeExportSupport.collectedSlots();
-		boolean anyAbsolute = false;
-		for (RecipeExportSupport.SlotBounds s : rawSlots) {
-			if (s.x() >= rect.getX() && s.y() >= rect.getY()) {
-				anyAbsolute = true;
-				break;
+		// 槽位坐标直接读 JEI 的 API（getRect 是确定的布局坐标），不再靠绘制拦截+启发式
+		List<RecipeExportSupport.SlotBounds> rawSlots = new ArrayList<>();
+		for (mezz.jei.api.gui.ingredient.IRecipeSlotView view
+				: layout.getRecipeSlotsView().getSlotViews()) {
+			if (view instanceof mezz.jei.api.gui.ingredient.IRecipeSlotDrawable d) {
+				net.minecraft.client.renderer.Rect2i r = d.getRect();
+				rawSlots.add(new RecipeExportSupport.SlotBounds(rawSlots.size(),
+						r.getX() + rect.getX(), r.getY() + rect.getY(),
+						r.getWidth(), r.getHeight()));
 			}
 		}
+		boolean anyAbsolute = true;
 		int dropped = 0;
 		for (RecipeExportSupport.SlotBounds slot : rawSlots) {
 			// 基准按整条配方统一：只要有一个槽位带布局偏移，就全部按绝对坐标换算。
