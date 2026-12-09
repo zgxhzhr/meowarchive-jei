@@ -419,6 +419,10 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
      * （它们无法满足"产出物含有目标模组物品"这条判据）。
      */
     private boolean keep(RecipeRecord record) {
+        // GUI 导出只要有类别的底图，产出物过滤一律不参与
+        if (io.github.zgxhzhr.meowarchive.exporter.recipe.api.RecipeExportApi.guisOnly()) {
+            return true;
+        }
         // 只排除 JEI 运行时合成的铁砧组合（附魔/修复），它们是组合而非配方；
         // 其余拿不到 raw 的类别照常导出，否则整类机器配方会被静默丢掉
         String catId = record.recipeId.split("#")[0];
@@ -480,8 +484,11 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                             .map(c -> c.getRecipeType().getUid().toString())
                             .sorted().toList());
         }
+        int catTotal = 0;
+        int catAllowed = 0;
         for (IRecipeCategory<?> category : manager.createRecipeCategoryLookup()
                 .includeHidden().get().toList()) {
+            catTotal++;
             if (limit > 0 && out.size() >= limit) {
                 break;
             }
@@ -493,8 +500,16 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                 skipped++;
                 continue;
             }
+            catAllowed++;
             java.util.List<?> recipes = manager.createRecipeLookup((RecipeType) category.getRecipeType())
                     .includeHidden().get().toList();
+            // GUI 导出只需要底图：每个类别渲染一条即可，其余跳过
+            boolean guiOnly = io.github.zgxhzhr.meowarchive.exporter.recipe.api.RecipeExportApi
+                    .guisOnly();
+            if (guiOnly && !recipes.isEmpty()) {
+                out.add(new Entry(category, recipes.get(0)));
+                continue;
+            }
             for (Object recipe : recipes) {
                 if (limit > 0 && out.size() >= limit) {
                     break;
