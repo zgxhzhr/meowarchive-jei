@@ -41,7 +41,12 @@ import java.util.List;
 public final class RecipeExportRenderer {
 
 	/** 渲染结果：图像 + 槽位（相对图像左上角的像素坐标）。 */
-	public record Rendered(BufferedImage image, List<RecipeExportSupport.SlotBounds> slots) {
+	public record Rendered(BufferedImage image, List<RecipeExportSupport.SlotBounds> slots,
+			List<TextBounds> texts) {
+	}
+
+	/** 一段被记录的文字在图像里的像素坐标。 */
+	public record TextBounds(String text, int x, int y) {
 	}
 
 	private RecipeExportRenderer() {
@@ -157,7 +162,17 @@ public final class RecipeExportRenderer {
 		poseStack.popMatrix();
 		RenderSystem.applyModelViewMatrix();
 
-		return new Rendered(image, slots);
+		// 文字同样从 GUI 单位换算到图像像素（与槽位一致的口径）
+		List<TextBounds> texts = new ArrayList<>();
+		for (var t : mezz.jei.common.export.ExportTextCapture.collected()) {
+			int tx = (int) Math.round(t.x() * guiScale) - originX;
+			int ty = (int) Math.round(t.y() * guiScale) - originY;
+			if (tx >= 0 && ty >= 0 && tx < outWidth && ty < outHeight) {
+				texts.add(new TextBounds(t.text(), tx, ty));
+			}
+		}
+
+		return new Rendered(image, slots, texts);
 	}
 }
 

@@ -163,7 +163,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             roleOut.add(view.getRole() == mezz.jei.api.recipe.RecipeIngredientRole.OUTPUT);
             Optional<ItemStack> st = view.getDisplayedItemStack().filter(s -> !s.isEmpty());
             // 物品图层已经包含物品，逐槽位图标不再渲染（省掉每条配方 N 次 framebuffer 开关）
-            icons.add("");
+            icons.add(st.map(s -> storeIcon(collector.assets(), s, iconSize)).orElse(""));
             itemIds.add(st.map(s -> BuiltInRegistries.ITEM.getKey(s.getItem()).toString()).orElse(null));
             itemNames.add(st.map(s -> s.getHoverName().getString()).orElse(null));
             itemCounts.add(st.map(ItemStack::getCount).orElse(1));
@@ -183,7 +183,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                 record.preview = layerKey;
             }
         // 类别自己画的文字（导出期被拦下，不进底图）
-        for (var t : mezz.jei.common.export.ExportTextCapture.collected()) {
+        for (var t : clean.texts()) {
             record.texts.add(new io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeText(
                     t.text(), t.x(), t.y()));
         }
@@ -232,6 +232,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                     out.name = displayName(stack.get());
                     out.englishName = englishName(stack.get());
                     out.count = stack.get().getCount();
+                    out.icon32 = index < icons.size() ? icons.get(index) : "";
                 } else {
                     out.fluid = fluidId;
                     out.amount = fluidAmt;
@@ -246,6 +247,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                     input.name = displayName(stack.get());
                     input.englishName = englishName(stack.get());
                     input.count = stack.get().getCount();
+                    input.icon32 = index < icons.size() ? icons.get(index) : "";
                 } else {
                     input.kind = RecipeInput.KIND_FLUID;
                     input.fluid = fluidId;
@@ -391,6 +393,12 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         }
         if (record.outputs.isEmpty()) {
             return false;
+        }
+        // targets：这条配方命中了目标命名空间的哪些物品（供站点按物品归档）
+        for (RecipeOutput target : record.outputs) {
+            if (matches(target.registerName)) {
+                record.targets.add(target.registerName);
+            }
         }
         if (namespace.isBlank()) {
             return true;
@@ -731,7 +739,32 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             return "";
         }
     }
+
+    /** 渲染物品图标并登记成资产，返回键；失败返回空串。 */
+    private static String storeIcon(io.github.zgxhzhr.meowarchive.exporter.recipe.AssetTable assets,
+                                    ItemStack stack, int size) {
+        try {
+            java.awt.image.BufferedImage image =
+                    io.github.zgxhzhr.meowarchive.exporter.render.ItemIconRenderer.render(stack, size);
+            if (image == null) {
+                return "";
+            }
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            javax.imageio.ImageIO.write(image, "png", out);
+            byte[] png = out.toByteArray();
+            String key = "icon:" + io.github.zgxhzhr.meowarchive.exporter.recipe.Hashes
+                    .sha256Hex(png).substring(0, 16);
+            assets.add(new io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeAsset(
+                    key, io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeAsset.TYPE_ICON,
+                    image.getWidth(), image.getHeight(),
+                    java.util.Base64.getEncoder().encodeToString(png)));
+            return key;
+        } catch (Throwable t) {
+            return "";
+        }
+    }
 }
+
 
 
 
