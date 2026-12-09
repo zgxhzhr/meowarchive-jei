@@ -202,9 +202,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                     i, slot.x(), slot.y(), slot.width(), slot.height(),
                     i < itemIds.size() ? itemIds.get(i) : null,
                     i < itemNames.size() ? itemNames.get(i) : null,
-                    i < itemCounts.size() ? itemCounts.get(i) : 1,
-                    i < icons.size() ? icons.get(i) : null));
-            i++;
+                    i < itemCounts.size() ? itemCounts.get(i) : 1));
         }
 
         // 3) 组装输入/输出，图标用第 1 步算好的键
