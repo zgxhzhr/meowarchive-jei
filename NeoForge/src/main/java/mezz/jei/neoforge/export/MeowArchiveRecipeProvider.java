@@ -173,7 +173,10 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         RecipeExportRenderer.Rendered clean = RecipeExportRenderer.render(layout, true, true);
         RecipeExportRenderer.Rendered full = RecipeExportRenderer.render(layout, false, true);
         // 第三遍：保留文字、抑制物品 → 文字层 = 该图 − 底图（像素级还原游戏字体）
-        RecipeExportRenderer.Rendered textShown = RecipeExportRenderer.render(layout, true, false);
+        // 没有文字就不必再渲染一遍文字层（省一次离屏渲染，也避免生成全透明的空图）
+        RecipeExportRenderer.Rendered textShown = clean.texts().isEmpty()
+                ? null
+                : RecipeExportRenderer.render(layout, true, false);
 
             String key = storeImage(collector.assets(), clean.image());
             if (key != null && !key.isBlank()) {
@@ -184,9 +187,12 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             if (layerKey != null && !layerKey.isBlank()) {
                 record.preview = layerKey;
             // 文字层：像素级还原游戏内字体，仅预览页使用（不进 JSON）
-            String textKey = storeImage(collector.assets(), diffLayer(textShown.image(), clean.image()));
-            if (textKey != null && !textKey.isBlank()) {
-                record.textsLayer = textKey;
+            if (textShown != null) {
+                String textKey = storeImage(collector.assets(),
+                        diffLayer(textShown.image(), clean.image()));
+                if (textKey != null && !textKey.isBlank()) {
+                    record.textsLayer = textKey;
+                }
             }
             }
         // 类别自己画的文字（导出期被拦下，不进底图）
