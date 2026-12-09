@@ -1,3 +1,6 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 /*
  * Copyright mezz/JustEnoughItems contributors. Licensed under the MIT License.
  * See LICENSE.txt at the project root.
@@ -208,6 +211,7 @@ public final class RecipeDumpTrigger {
 		graphics.drawString(mc.font, "JEI dump " + cursor + "/" + total, x, y + height + 3, 0xFFFFFFFF, true);
 	}
 }
+
 
 
 

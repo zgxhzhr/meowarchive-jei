@@ -1,3 +1,6 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 package mezz.jei.neoforge.export;
 
 import io.github.zgxhzhr.meowarchive.exporter.ExporterLog;
@@ -715,6 +718,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         }
     }
 }
+
 
 
 

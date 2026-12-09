@@ -1,3 +1,6 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 /*
  * Copyright mezz/JustEnoughItems contributors. Licensed under the MIT License.
  * See LICENSE.txt at the project root.
@@ -155,6 +158,7 @@ public final class RecipeExportRenderer {
 		return new Rendered(image, slots);
 	}
 }
+
 
 
 
