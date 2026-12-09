@@ -120,13 +120,26 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                 if (view.getRole() != mezz.jei.api.recipe.RecipeIngredientRole.OUTPUT) {
                     continue;
                 }
+                // 产出可能是物品，也可能是流体（药水、熔岩等），两者都要认
+                String outId = null;
                 var st = view.getDisplayedItemStack();
                 if (st.isPresent() && !st.get().isEmpty()) {
-                    String cid = BuiltInRegistries.ITEM.getKey(st.get().getItem()).toString();
-                    if (cid.startsWith(prefix)) {
-                        hit = true;
-                        break;
+                    outId = BuiltInRegistries.ITEM.getKey(st.get().getItem()).toString();
+                } else {
+                    for (var ti : view.getAllIngredientsList()) {
+                        if (ti == null) {
+                            continue;
+                        }
+                        if (ti.getIngredient() instanceof net.neoforged.neoforge.fluids.FluidStack fs
+                                && !fs.isEmpty()) {
+                            outId = BuiltInRegistries.FLUID.getKey(fs.getFluid()).toString();
+                            break;
+                        }
                     }
+                }
+                if (outId != null && outId.startsWith(prefix)) {
+                    hit = true;
+                    break;
                 }
             }
             if (!hit) {
@@ -180,55 +193,78 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         }
 
         // 3) 组装输入/输出，图标用第 1 步算好的键
+        // 3) 组装输入/输出：物品与流体都要认（流体产出如药水、熔岩）
         int[] vi = {0};
         layout.getRecipeSlotsView().getSlotViews().forEach(view -> {
             int index = vi[0]++;
-            Optional<ItemStack> stack = view.getDisplayedItemStack();
-            if (stack.isEmpty() || stack.get().isEmpty()) {
-                return;
-            }
-            String id = BuiltInRegistries.ITEM.getKey(stack.get().getItem()).toString();
-            // 一个格子可以由多种物品组成（矿物词典）：候选写进 JSON，图里不画角标
-            java.util.List<String> candidates = new java.util.ArrayList<>();
-            for (var typed : view.getAllIngredientsList()) {
-                if (typed == null) {
-                    continue;
-                }
-                Object val = typed.getIngredient();
-                if (val instanceof ItemStack is && !is.isEmpty()) {
-                    String cid = BuiltInRegistries.ITEM.getKey(is.getItem()).toString();
-                    if (!candidates.contains(cid)) {
-                        candidates.add(cid);
+            Optional<ItemStack> stack = view.getDisplayedItemStack().filter(s -> !s.isEmpty());
+            String fluidId = null;
+            int fluidAmt = 0;
+            if (stack.isEmpty()) {
+                for (var ti : view.getAllIngredientsList()) {
+                    if (ti == null) {
+                        continue;
                     }
+                    if (ti.getIngredient() instanceof net.neoforged.neoforge.fluids.FluidStack fs
+                            && !fs.isEmpty()) {
+                        fluidId = BuiltInRegistries.FLUID.getKey(fs.getFluid()).toString();
+                        fluidAmt = fs.getAmount();
+                        break;
+                    }
+                }
+                if (fluidId == null) {
+                    return;
                 }
             }
             String tag = view.getTagKey().map(k -> k.location().toString()).orElse(null);
             if (roleOut.get(index)) {
                 RecipeOutput out = new RecipeOutput();
-                out.registerName = id;
-                out.name = displayName(stack.get());
-                out.name = displayName(stack.get());
-                out.englishName = englishName(stack.get());
-                out.count = stack.get().getCount();
+                if (stack.isPresent()) {
+                    out.registerName = BuiltInRegistries.ITEM.getKey(stack.get().getItem()).toString();
+                    out.name = displayName(stack.get());
+                    out.englishName = englishName(stack.get());
+                    out.count = stack.get().getCount();
+                } else {
+                    out.fluid = fluidId;
+                    out.amount = fluidAmt;
+                    out.name = fluidId;
+                }
                 record.outputs.add(out);
             } else {
                 RecipeInput input = new RecipeInput();
                 input.slot = index;
-                input.registerName = id;
-                input.name = displayName(stack.get());
-                input.englishName = englishName(stack.get());
-                input.count = stack.get().getCount();
-                if (tag != null) {
-                    input.kind = RecipeInput.KIND_TAG;
-                    input.tag = tag;
-                    // tag 型输入不需要名字/英文名
-                    input.name = "";
-                    input.englishName = "";
-                } else if (candidates.size() > 1) {
-                    input.kind = RecipeInput.KIND_ANY;
+                if (stack.isPresent()) {
+                    input.registerName = BuiltInRegistries.ITEM.getKey(stack.get().getItem()).toString();
+                    input.name = displayName(stack.get());
+                    input.englishName = englishName(stack.get());
+                    input.count = stack.get().getCount();
+                } else {
+                    input.kind = RecipeInput.KIND_FLUID;
+                    input.fluid = fluidId;
+                    input.amount = fluidAmt;
                 }
-                if (candidates.size() > 1) {
-                    input.candidates.addAll(candidates);
+                if (stack.isPresent()) {
+                    if (tag != null) {
+                        input.kind = RecipeInput.KIND_TAG;
+                        input.tag = tag;
+                        input.name = "";
+                        input.englishName = "";
+                    } else {
+                        java.util.List<String> candidates = new java.util.ArrayList<>();
+                        for (var typed : view.getAllIngredientsList()) {
+                            if (typed != null && typed.getIngredient() instanceof ItemStack is
+                                    && !is.isEmpty()) {
+                                String cid = BuiltInRegistries.ITEM.getKey(is.getItem()).toString();
+                                if (!candidates.contains(cid)) {
+                                    candidates.add(cid);
+                                }
+                            }
+                        }
+                        if (candidates.size() > 1) {
+                            input.kind = RecipeInput.KIND_ANY;
+                            input.candidates.addAll(candidates);
+                        }
+                    }
                 }
                 record.inputs.add(input);
             }
@@ -353,6 +389,10 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         }
         for (RecipeOutput output : record.outputs) {
             if (matches(output.registerName)) {
+                return true;
+            }
+            // 流体产出：按流体 id 匹配命名空间
+            if (output.fluid != null && !output.fluid.isBlank() && matches(output.fluid)) {
                 return true;
             }
         }
@@ -675,6 +715,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         }
     }
 }
+
 
 
 
