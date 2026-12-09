@@ -19,6 +19,7 @@ import java.util.List;
  * （那条路会被批量渲染绕过，实践中不可行）。
  */
 public final class RecipeExportSupport {
+	private static boolean exporting;
 	private static boolean skippingIngredients;
 	private static boolean collectingSlots;
 	private static final List<SlotBounds> slots = new ArrayList<>();
@@ -30,17 +31,23 @@ public final class RecipeExportSupport {
 	public record SlotBounds(int index, int x, int y, int width, int height) {
 	}
 
+	public static boolean isExporting() {
+		return exporting;
+	}
+
 	public static boolean isSkippingIngredients() {
 		return skippingIngredients;
 	}
 
 	public static void begin(boolean skipIngredients, boolean collectSlots) {
+		exporting = true;
 		skippingIngredients = skipIngredients;
 		collectingSlots = collectSlots;
 		slots.clear();
 	}
 
 	public static void end() {
+		exporting = false;
 		skippingIngredients = false;
 		collectingSlots = false;
 	}
@@ -56,3 +63,4 @@ public final class RecipeExportSupport {
 		return List.copyOf(slots);
 	}
 }
+

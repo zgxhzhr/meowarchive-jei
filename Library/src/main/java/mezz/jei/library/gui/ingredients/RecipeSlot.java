@@ -351,7 +351,10 @@ public class RecipeSlot implements IRecipeSlotView, IRecipeSlotDrawable {
 			poseStack.popPose();
 		}
 
-		drawCandidatesBadge(guiGraphics);
+		// Modified by MeowArchive: 导出时不要候选角标（"#"），否则会被拍进物品图层
+		if (!RecipeExportSupport.isExporting()) {
+			drawCandidatesBadge(guiGraphics);
+		}
 
 		if (hovered) {
 			drawHighlight(guiGraphics, 0x80FFFFFF);
@@ -483,4 +486,5 @@ public class RecipeSlot implements IRecipeSlotView, IRecipeSlotDrawable {
 			'}';
 	}
 }
+
 

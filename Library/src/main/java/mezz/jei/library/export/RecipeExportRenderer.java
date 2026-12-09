@@ -118,10 +118,18 @@ public final class RecipeExportRenderer {
 		List<RecipeExportSupport.SlotBounds> slots = new ArrayList<>();
 		// 采集到多少个、过滤掉多少个，直接打出来，避免再靠猜
 		List<RecipeExportSupport.SlotBounds> rawSlots = RecipeExportSupport.collectedSlots();
+		boolean anyAbsolute = false;
+		for (RecipeExportSupport.SlotBounds s : rawSlots) {
+			if (s.x() >= rect.getX() && s.y() >= rect.getY()) {
+				anyAbsolute = true;
+				break;
+			}
+		}
 		int dropped = 0;
 		for (RecipeExportSupport.SlotBounds slot : rawSlots) {
-			// 槽位坐标小于布局原点 → 说明它是局部坐标（没吃到 setPosition 偏移）
-			boolean local = slot.x() < rect.getX() || slot.y() < rect.getY();
+			// 基准按整条配方统一：只要有一个槽位带布局偏移，就全部按绝对坐标换算。
+			// 逐槽位判断会让同一条配方里的槽位落到不同基准，产生半格错位。
+			boolean local = !anyAbsolute;
 			int sx = local
 					? (int) Math.round(slot.x() * guiScale) + borderPx
 					: (int) Math.round(slot.x() * guiScale) - originX;
@@ -136,13 +144,7 @@ public final class RecipeExportRenderer {
 				dropped++;
 			}
 		}
-		org.slf4j.LoggerFactory.getLogger("JEIDump").info(
-				"render slots: raw={} kept={} dropped={} image={}x{} origin={},{} 第一个=[{},{},{},{}]",
-				rawSlots.size(), slots.size(), dropped, outWidth, outHeight, originX, originY,
-				rawSlots.isEmpty() ? -1 : rawSlots.get(0).x(),
-				rawSlots.isEmpty() ? -1 : rawSlots.get(0).y(),
-				rawSlots.isEmpty() ? -1 : rawSlots.get(0).width(),
-				rawSlots.isEmpty() ? -1 : rawSlots.get(0).height());
+
 
 		renderTarget.destroyBuffers();
 		client.levelRenderer.graphicsChanged();
@@ -153,6 +155,8 @@ public final class RecipeExportRenderer {
 		return new Rendered(image, slots);
 	}
 }
+
+
 
 
 
