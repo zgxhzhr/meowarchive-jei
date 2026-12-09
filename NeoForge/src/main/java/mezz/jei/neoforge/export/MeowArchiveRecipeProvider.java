@@ -36,6 +36,7 @@ import java.util.Optional;
  * 槽位矩形也与图像同源（渲染期采集）。
  */
 public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowarchive.exporter.recipe.api.RecipeExportProvider {
+    private java.util.Set<String> allowedNamespaces = java.util.Set.of();
 
     public static final String MOD_ID = "jei";
 
@@ -59,6 +60,11 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             "minecraft:enchantable/armor",
             "minecraft:enchantable/weapon",
             "minecraft:enchantable/tool");
+
+    @Override
+    public void setAllowedNamespaces(java.util.Set<String> namespaces) {
+        this.allowedNamespaces = namespaces == null ? java.util.Set.of() : namespaces;
+    }
 
     public void setNamespace(String namespace) {
         this.namespace = namespace == null ? "" : namespace;
@@ -419,7 +425,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         // 只保留原版合成逻辑与目标模组自己的合成逻辑（自己的机器/祭坛/魔法等），
         // 其它模组的机器不导出（例如用 Create 机器产出 AE2 物品的配方）
         String catNs = catId.contains(":") ? catId.substring(0, catId.indexOf(':')) : catId;
-        if (!catNs.equals("minecraft") && !catNs.equals(namespace)) {
+        if (!catNs.equals("minecraft") && !catNs.equals(namespace) && !allowedNamespaces.contains(catNs)) {
             skipped++;
             return false;
         }
@@ -481,7 +487,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             String uid = category.getRecipeType().getUid().toString();
             String catNs = uid.contains(":") ? uid.substring(0, uid.indexOf(':')) : uid;
             boolean vanillaCat = catNs.equals("minecraft");
-            if (!vanillaCat && !catNs.equals(namespace)) {
+            if (!vanillaCat && !catNs.equals(namespace) && !allowedNamespaces.contains(catNs)) {
                 skipped++;
                 continue;
             }
