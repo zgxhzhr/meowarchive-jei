@@ -294,6 +294,9 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         StringBuilder sig = new StringBuilder();
         record.inputs.forEach(in -> sig.append("i:").append(in.registerName).append(";"));
         record.outputs.forEach(out -> sig.append("o:").append(out.registerName).append(";"));
+        if (record.type == null || record.type.isBlank()) {
+            record.type = category.getRecipeType().getUid().toString();
+        }
         record.recipeId = category.getRecipeType().getUid() + "#"
                 + io.github.zgxhzhr.meowarchive.exporter.recipe.Hashes
                         .sha256Hex(sig.toString()).substring(0, 8);
@@ -677,6 +680,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         try {
             // 有序/无序：从原文 type 推导（crafting_shaped / crafting_shapeless）
             if (raw.has("type")) {
+                record.type = raw.get("type").getAsString();
                 String t = raw.get("type").getAsString();
                 if (t.contains("shapeless")) {
                     record.shapeless = true;
