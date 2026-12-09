@@ -203,6 +203,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                     i < itemIds.size() ? itemIds.get(i) : null,
                     i < itemNames.size() ? itemNames.get(i) : null,
                     i < itemCounts.size() ? itemCounts.get(i) : 1));
+            i++;
         }
 
         // 3) 组装输入/输出，图标用第 1 步算好的键
@@ -259,26 +260,25 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                     input.amount = fluidAmt;
                 }
                 if (stack.isPresent()) {
+                    java.util.List<String> candidates = new java.util.ArrayList<>();
+                    for (var typed : view.getAllIngredientsList()) {
+                        if (typed != null && typed.getIngredient() instanceof ItemStack is
+                                && !is.isEmpty()) {
+                            String cid = BuiltInRegistries.ITEM.getKey(is.getItem()).toString();
+                            if (!candidates.contains(cid)) {
+                                candidates.add(cid);
+                            }
+                        }
+                    }
                     if (tag != null) {
                         input.kind = RecipeInput.KIND_TAG;
                         input.tag = tag;
                         input.name = "";
                         input.englishName = "";
-                    } else {
-                        java.util.List<String> candidates = new java.util.ArrayList<>();
-                        for (var typed : view.getAllIngredientsList()) {
-                            if (typed != null && typed.getIngredient() instanceof ItemStack is
-                                    && !is.isEmpty()) {
-                                String cid = BuiltInRegistries.ITEM.getKey(is.getItem()).toString();
-                                if (!candidates.contains(cid)) {
-                                    candidates.add(cid);
-                                }
-                            }
-                        }
-                        if (candidates.size() > 1) {
-                            input.kind = RecipeInput.KIND_ANY;
-                            input.candidates.addAll(candidates);
-                        }
+                        input.candidates.addAll(candidates);
+                    } else if (candidates.size() > 1) {
+                        input.kind = RecipeInput.KIND_ANY;
+                        input.candidates.addAll(candidates);
                     }
                 }
                 record.inputs.add(input);
