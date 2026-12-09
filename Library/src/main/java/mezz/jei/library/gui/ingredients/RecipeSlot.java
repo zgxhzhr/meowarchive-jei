@@ -1,3 +1,8 @@
+/*
+ * Portions of this file modified by MeowArchive are subject to the Mozilla
+ * Public License, v. 2.0: https://mozilla.org/MPL/2.0/
+ * The unmodified portions remain under the upstream MIT license (see LICENSE.txt).
+ */
 package mezz.jei.library.gui.ingredients;
 
 import mezz.jei.library.export.RecipeExportSupport;
@@ -486,5 +491,6 @@ public class RecipeSlot implements IRecipeSlotView, IRecipeSlotDrawable {
 			'}';
 	}
 }
+
 
 
