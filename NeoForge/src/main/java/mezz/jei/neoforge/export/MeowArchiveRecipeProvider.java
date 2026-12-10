@@ -169,7 +169,25 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             roleOut.add(view.getRole() == mezz.jei.api.recipe.RecipeIngredientRole.OUTPUT);
             Optional<ItemStack> st = view.getDisplayedItemStack().filter(s -> !s.isEmpty());
             // 物品图层已经包含物品，逐槽位图标不再渲染（省掉每条配方 N 次 framebuffer 开关）
-            icons.add(st.map(s -> storeIcon(collector.assets(), s, iconSize)).orElse(""));
+            if (st.isPresent()) {
+                String animIcon = storeItemAnimIcon(collector.assets(), st.get(), iconSize);
+                icons.add(animIcon != null && !animIcon.isBlank()
+                        ? animIcon : storeIcon(collector.assets(), st.get(), iconSize));
+            } else {
+                // 流体槽：用流体自身颜色做色块图标，避免预览里空白
+                String fluidIcon = "";
+                String fluidAnim = "";
+                for (var ti : view.getAllIngredientsList()) {
+                    if (ti != null && ti.getIngredient()
+                            instanceof net.neoforged.neoforge.fluids.FluidStack fs && !fs.isEmpty()) {
+                        String anim = storeFluidAnimIcon(collector.assets(), fs, iconSize);
+                        fluidIcon = anim != null && !anim.isBlank()
+                                ? anim : storeFluidIcon(collector.assets(), fs, iconSize);
+                        break;
+                    }
+                }
+                icons.add(fluidIcon);
+            }
             itemIds.add(st.map(s -> BuiltInRegistries.ITEM.getKey(s.getItem()).toString()).orElse(null));
             itemNames.add(st.map(s -> s.getHoverName().getString()).orElse(null));
             itemCounts.add(st.map(ItemStack::getCount).orElse(1));
@@ -180,36 +198,41 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         // 统一预热：让动画元素（箭头脉动、序列推进）推进到固定相位，
         // 同类底图因此逐像素一致，天然去重
         int warmup = 20;
-        RecipeExportRenderer.Rendered clean = RecipeExportRenderer.render(layout, true, true, warmup);
-        RecipeExportRenderer.Rendered full = RecipeExportRenderer.render(layout, false, true, warmup);
-        // 第三遍：保留文字、抑制物品 → 文字层 = 该图 − 底图（像素级还原游戏字体）
-        // 没有文字就不必再渲染一遍文字层（省一次离屏渲染，也避免生成全透明的空图）
+        boolean guiOnly = io.github.zgxhzhr.meowarchive.exporter.recipe.api.RecipeExportApi
+                .guisOnly();
+        String cacheKey = category.getRecipeType().getUid() + "|"
+                + layout.getRect().getWidth() + "x" + layout.getRect().getHeight();
+        CachedBg cached = guiOnly ? null : BG_CACHE.get(cacheKey);
+
+        // 底图按「类别 + 尺寸」缓存：静态类别只渲染一次，后续复用
+        RecipeExportRenderer.Rendered clean = RecipeExportRenderer.render(
+                layout, true, true, cached == null ? warmup : 0);
+        String bgKey = cached == null ? storeImage(collector.assets(), clean.image()) : cached.key();
+        if (bgKey != null && !bgKey.isBlank()) {
+            record.background = bgKey;
+        }
+        if (cached != null) {
+            record.backgroundAnim = cached.anim();
+            record.backgroundFrames = cached.frames();
+            bgCacheHits++;
+        }
+
+        // 文字层：只对有文字的配方生成（用本次渲染的底图做差，相位一致）
         RecipeExportRenderer.Rendered textShown = clean.texts().isEmpty()
                 ? null
-                : RecipeExportRenderer.render(layout, true, false, warmup);
-
-            String key = storeImage(collector.assets(), clean.image());
-            if (key != null && !key.isBlank()) {
-                record.background = key;
+                : RecipeExportRenderer.render(layout, true, false, cached == null ? warmup : 0);
+        if (textShown != null) {
+            String textKey = storeImage(collector.assets(),
+                    diffLayer(textShown.image(), clean.image()));
+            if (textKey != null && !textKey.isBlank()) {
+                record.textsLayer = textKey;
             }
-            // 物品图层 = 完整图 - 干净底图：对齐由构造保证，不依赖槽位坐标
-            String layerKey = storeImage(collector.assets(), diffLayer(full.image(), clean.image()));
-            if (layerKey != null && !layerKey.isBlank()) {
-                record.preview = layerKey;
-            // 文字层：像素级还原游戏内字体，仅预览页使用（不进 JSON）
-            if (textShown != null) {
-                String textKey = storeImage(collector.assets(),
-                        diffLayer(textShown.image(), clean.image()));
-                if (textKey != null && !textKey.isBlank()) {
-                    record.textsLayer = textKey;
-                }
-            }
-            }
-        // 类别自己画的文字（导出期被拦下，不进底图）
-        for (var t : clean.texts()) {
-            record.texts.add(new io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeText(
-                    t.text(), t.x(), t.y()));
         }
+        if (cached == null && !guiOnly && record.background != null) {
+            BG_CACHE.put(cacheKey, new CachedBg(record.background,
+                    record.backgroundAnim, record.backgroundFrames));
+        }
+        // 物品层不再生成：预览页用 slots + icon32 叠加，省掉一次完整渲染
         int i = 0;
         for (RecipeExportSupport.SlotBounds slot : clean.slots()) {
             boolean out = i < roleOut.size() && roleOut.get(i);
@@ -593,6 +616,86 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         }
     }
 
+    /** 流体静态平面图标：复用导出机的流体渲染。 */
+    private static String storeFluidIcon(
+            io.github.zgxhzhr.meowarchive.exporter.recipe.AssetTable assets,
+            net.neoforged.neoforge.fluids.FluidStack fs, int size) {
+        try {
+            var id = net.minecraft.core.registries.BuiltInRegistries.FLUID
+                    .getKey(fs.getFluid());
+            var target = io.github.zgxhzhr.meowarchive.exporter.core.Target
+                    .fluid(id, fs.getFluid());
+            var image = io.github.zgxhzhr.meowarchive.exporter.render.FluidIconRenderer
+                    .renderFlat(target, size);
+            return image == null ? "" : storePng(assets, image, size);
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    /** 流体动图：贴图本身有动画时才有（平面）。 */
+    private static String storeFluidAnimIcon(
+            io.github.zgxhzhr.meowarchive.exporter.recipe.AssetTable assets,
+            net.neoforged.neoforge.fluids.FluidStack fs, int size) {
+        try {
+            var id = net.minecraft.core.registries.BuiltInRegistries.FLUID
+                    .getKey(fs.getFluid());
+            var target = io.github.zgxhzhr.meowarchive.exporter.core.Target
+                    .fluid(id, fs.getFluid());
+            var anim = io.github.zgxhzhr.meowarchive.exporter.render.FluidCubeAnimator
+                    .renderFlat(target, size);
+            return anim == null ? "" : storeGif(assets, anim.frames, anim.delaysMillis);
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    /** 物品动图图标：复用导出机的 AnimatedIconRenderer. */
+    private static String storeItemAnimIcon(
+            io.github.zgxhzhr.meowarchive.exporter.recipe.AssetTable assets,
+            net.minecraft.world.item.ItemStack stack, int size) {
+        try {
+            var reason = new StringBuilder();
+            var anim = io.github.zgxhzhr.meowarchive.exporter.render.AnimatedIconRenderer
+                    .render(stack, size, reason);
+            return anim == null ? "" : storeGif(assets, anim.frames, anim.delaysMillis);
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    private static String storePng(
+            io.github.zgxhzhr.meowarchive.exporter.recipe.AssetTable assets,
+            java.awt.image.BufferedImage image, int size) throws java.io.IOException {
+        byte[] png = io.github.zgxhzhr.meowarchive.exporter.render.ImageUtil.png(image);
+        String key = "icon:" + io.github.zgxhzhr.meowarchive.exporter.recipe.Hashes
+                .sha256Hex(png).substring(0, 16);
+        assets.add(new io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeAsset(
+                key, io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeAsset.TYPE_ICON,
+                size, size, java.util.Base64.getEncoder().encodeToString(png)));
+        return key;
+    }
+
+    private static String storeGif(
+            io.github.zgxhzhr.meowarchive.exporter.recipe.AssetTable assets,
+            java.util.List<java.awt.image.BufferedImage> frames,
+            java.util.List<Integer> delays) throws java.io.IOException {
+        if (frames == null || frames.size() < 2) {
+            return "";
+        }
+        byte[] gif = io.github.zgxhzhr.meowarchive.exporter.render.ImageUtil.gif(frames, delays);
+        if (gif == null || gif.length == 0) {
+            return "";
+        }
+        String key = "icon:" + io.github.zgxhzhr.meowarchive.exporter.recipe.Hashes
+                .sha256Hex(gif).substring(0, 16);
+        assets.add(new io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeAsset(
+                key, io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeAsset.TYPE_ICON,
+                frames.get(0).getWidth(), frames.get(0).getHeight(),
+                java.util.Base64.getEncoder().encodeToString(gif)));
+        return key;
+    }
+
     /** 图像内容哈希，用于判断相邻帧是否相同。 */
     private static String hashImage(java.awt.image.BufferedImage image) {
         try {
@@ -614,6 +717,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
     private int animHeight;
     private long animLastSample;
     private boolean animPeriodic = true;
+    private String animCacheKey;
     private int animSamples;
     private long animStart;
 
@@ -637,6 +741,14 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                 return true;
             }
             IRecipeLayoutDrawable<?> layout = (IRecipeLayoutDrawable<?>) opt.get();
+            String cacheKey = entry.category().getRecipeType().getUid() + "|"
+                    + layout.getRect().getWidth() + "x" + layout.getRect().getHeight();
+            // 该类别已经采过动画：直接复用缓存，不再逐帧
+            if (!guiOnlyMode() && BG_CACHE.containsKey(cacheKey)) {
+                renderOne(entryObj, collector);
+                return true;
+            }
+            animCacheKey = cacheKey;
             RecipeExportRenderer.Rendered first = RecipeExportRenderer.render(layout, true, true, 1);
             animEntry = entryObj;
             animLayout = layout;
@@ -783,6 +895,10 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                     record.backgroundFrames = outFrames.size();
                 }
             }
+            if (animCacheKey != null && record.background != null) {
+                BG_CACHE.put(animCacheKey, new CachedBg(record.background,
+                        record.backgroundAnim, record.backgroundFrames));
+            }
             collector.accept(record);
         } catch (Throwable ignored) {
             // 单条失败不影响整体
@@ -837,6 +953,23 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         } catch (Throwable t) {
             return null;
         }
+    }
+
+    private static boolean guiOnlyMode() {
+        return io.github.zgxhzhr.meowarchive.exporter.recipe.api.RecipeExportApi.guisOnly();
+    }
+
+    /** 缓存的底图（按类别 + 尺寸）。 */
+    private record CachedBg(String key, String anim, int frames) {
+    }
+
+    private static final java.util.Map<String, CachedBg> BG_CACHE = new java.util.HashMap<>();
+    private static int bgCacheHits;
+
+    /** 导出开始时清缓存统计。 */
+    static void resetBgCache() {
+        BG_CACHE.clear();
+        bgCacheHits = 0;
     }
 
     private static final java.util.Map<String, String> EN_CACHE = new java.util.HashMap<>();
