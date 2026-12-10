@@ -201,8 +201,9 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         boolean guiOnly = io.github.zgxhzhr.meowarchive.exporter.recipe.api.RecipeExportApi
                 .guisOnly();
         String cacheKey = category.getRecipeType().getUid() + "|"
-                + layout.getRect().getWidth() + "x" + layout.getRect().getHeight();
-        CachedBg cachedEntry = guiOnly ? null : BG_CACHE.get(cacheKey);
+                + layout.getRect().getWidth() + "x" + layout.getRect().getHeight()
+                + "|" + slotSignature(layout);
+        CachedBg cachedEntry = null;
         CachedBg cached = cachedEntry;
 
         // 底图按「类别 + 尺寸」缓存：静态类别只渲染一次，后续复用
@@ -620,6 +621,26 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         }
     }
 
+    /** 槽位布局指纹：同类别不同配方的格子排布可能不同，缓存必须按它区分。 */
+    private static String slotSignature(IRecipeLayoutDrawable<?> layout) {
+        try {
+            StringBuilder sb = new StringBuilder();
+            var rect = layout.getRect();
+            for (var view : layout.getRecipeSlotsView().getSlotViews()) {
+                if (view instanceof mezz.jei.api.gui.ingredient.IRecipeSlotDrawable d) {
+                    var r = d.getRect();
+                    // 只用槽位相对布局的坐标：渲染会 setPosition 改原点，
+                    // 加上 origin 会让渲染前后算出不同指纹
+                    sb.append(r.getX()).append(',').append(r.getY())
+                            .append(',').append(r.getWidth()).append('x').append(r.getHeight()).append(';');
+                }
+            }
+            return Integer.toHexString(sb.toString().hashCode());
+        } catch (Throwable t) {
+            return "?";
+        }
+    }
+
     /** 阶段 A：只把底图（首帧 PNG + 动图 GIF）写进资产与缓存，不产出记录。 */
     private void storeBackgroundOnly(
             io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeCollector collector, Entry entry) {
@@ -628,11 +649,22 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                 return;
             }
             String cacheKey = entry.category().getRecipeType().getUid() + "|"
-                    + animLayout.getRect().getWidth() + "x" + animLayout.getRect().getHeight();
+                    + animLayout.getRect().getWidth() + "x" + animLayout.getRect().getHeight()
+                    + "|" + slotSignature(animLayout);
             java.awt.image.BufferedImage first = javax.imageio.ImageIO.read(
                     new java.io.ByteArrayInputStream(animFramePng.get(0)));
-            String bgKey = first == null ? "" : storePng(collector.assets(), first,
-                    first.getWidth());
+            String bgKey = "";
+            if (first != null) {
+                byte[] png = io.github.zgxhzhr.meowarchive.exporter.render.ImageUtil.png(first);
+                bgKey = "bg:" + io.github.zgxhzhr.meowarchive.exporter.recipe.Hashes
+                        .sha256Hex(png).substring(0, 16);
+                collector.assets().add(
+                        new io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeAsset(
+                                bgKey,
+                                io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeAsset.TYPE_BACKGROUND,
+                                first.getWidth(), first.getHeight(),
+                                java.util.Base64.getEncoder().encodeToString(png)));
+            }
             String animKey = "";
             int frames = 0;
             if (animFramePng.size() >= 2) {
@@ -648,7 +680,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                     byte[] gif = io.github.zgxhzhr.meowarchive.exporter.render.ImageUtil.gif(
                             list, java.util.Collections.nCopies(list.size(), 50));
                     if (gif != null && gif.length > 0) {
-                        animKey = "anim:" + io.github.zgxhzhr.meowarchive.exporter.recipe.Hashes
+                        animKey = "bg:" + io.github.zgxhzhr.meowarchive.exporter.recipe.Hashes
                                 .sha256Hex(gif).substring(0, 16);
                         collector.assets().add(
                                 new io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeAsset(
@@ -774,7 +806,19 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
     @Override
     public String categoryKeyOf(Object entryObj) {
         try {
-            return ((Entry) entryObj).category().getRecipeType().getUid().toString();
+            Entry entry = (Entry) entryObj;
+            IJeiRuntime rt = Internal.getJeiRuntime();
+            var opt = rt.getRecipeManager().createRecipeLayoutDrawable(
+                    (IRecipeCategory) entry.category(), entry.recipe(),
+                    rt.getJeiHelpers().getFocusFactory().getEmptyFocusGroup());
+            if (opt.isEmpty()) {
+                return null;
+            }
+            var layout = (IRecipeLayoutDrawable<?>) opt.get();
+            // 与缓存键完全一致：类别 + 尺寸 + 槽位指纹
+            return entry.category().getRecipeType().getUid() + "|"
+                    + layout.getRect().getWidth() + "x" + layout.getRect().getHeight()
+                    + "|" + slotSignature(layout);
         } catch (Throwable t) {
             return null;
         }
@@ -801,7 +845,8 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             }
             IRecipeLayoutDrawable<?> layout = (IRecipeLayoutDrawable<?>) opt.get();
             String cacheKey = entry.category().getRecipeType().getUid() + "|"
-                    + layout.getRect().getWidth() + "x" + layout.getRect().getHeight();
+                    + layout.getRect().getWidth() + "x" + layout.getRect().getHeight()
+                    + "|" + slotSignature(layout);
             // 该类别已经采过动画：直接复用缓存，不再逐帧
             CachedBg known = BG_CACHE.get(cacheKey);
             if (!guiOnlyMode() && known != null) {
@@ -960,7 +1005,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                     record.backgroundFrames = outFrames.size();
                 }
             }
-            if (animCacheKey != null && record.background != null) {
+            if (false && animCacheKey != null && record.background != null) {
                 BG_CACHE.put(animCacheKey, new CachedBg(record.background,
                         record.backgroundAnim, record.backgroundFrames,
                         animSigs == null || animSigs.isEmpty() ? "" : animSigs.get(0)));
