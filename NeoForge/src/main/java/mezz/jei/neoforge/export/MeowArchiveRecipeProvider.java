@@ -576,6 +576,130 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         }
     }
 
+    /** 图像内容哈希，用于判断相邻帧是否相同。 */
+    private static String hashImage(java.awt.image.BufferedImage image) {
+        try {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            javax.imageio.ImageIO.write(image, "png", out);
+            return io.github.zgxhzhr.meowarchive.exporter.recipe.Hashes
+                    .sha256Hex(out.toByteArray()).substring(0, 16);
+        } catch (Throwable t) {
+            return String.valueOf(System.nanoTime());
+        }
+    }
+
+    // ---- 跨帧采集：动图由类别按 tick/墙钟驱动，必须跨渲染帧采 ----
+    private Object animEntry;
+    private IRecipeLayoutDrawable<?> animLayout;
+    private java.util.List<java.awt.image.BufferedImage> animFrames;
+    private String animFirstSig;
+    private java.util.Set<String> animSeen;
+
+    @Override
+    public boolean supportsFrames() {
+        return true;
+    }
+
+    @Override
+    public boolean beginFrames(Object entryObj, RecipeCollector collector) {
+        animEntry = null;
+        animLayout = null;
+        animFrames = null;
+        try {
+            Entry entry = (Entry) entryObj;
+            IJeiRuntime rt = Internal.getJeiRuntime();
+            java.util.Optional<?> opt = rt.getRecipeManager().createRecipeLayoutDrawable(
+                    (IRecipeCategory) entry.category(), entry.recipe(),
+                    rt.getJeiHelpers().getFocusFactory().getEmptyFocusGroup());
+            if (opt.isEmpty()) {
+                return true;
+            }
+            IRecipeLayoutDrawable<?> layout = (IRecipeLayoutDrawable<?>) opt.get();
+            RecipeExportRenderer.Rendered first = RecipeExportRenderer.render(layout, true, true, 1);
+            animEntry = entryObj;
+            animLayout = layout;
+            animFrames = new java.util.ArrayList<>();
+            animFrames.add(first.image());
+            animFirstSig = hashImage(first.image());
+            animSeen = new java.util.HashSet<>();
+            animSeen.add(animFirstSig);
+            return false;
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    @Override
+    public boolean nextFrame(RecipeCollector collector) {
+        if (animEntry == null || animLayout == null || animFrames == null) {
+            return true;
+        }
+        try {
+            RecipeExportRenderer.Rendered next = RecipeExportRenderer.render(animLayout, true, true, 1);
+            String sig = hashImage(next.image());
+            if (sig.equals(animFirstSig) || animFrames.size() >= 40) {
+                finishFrames(collector);
+                return true;
+            }
+            if (animSeen.add(sig)) {
+                animFrames.add(next.image());
+            }
+            return false;
+        } catch (Throwable t) {
+            finishFrames(collector);
+            return true;
+        }
+    }
+
+    private int framesLogged;
+
+    private void finishFrames(RecipeCollector collector) {
+        try {
+            if (framesLogged < 8 && animFrames != null) {
+                framesLogged++;
+                io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.info(
+                        "跨帧采集：{} 帧（{}）", animFrames.size(),
+                        ((Entry) animEntry).category().getRecipeType().getUid());
+            }
+            Entry entry = (Entry) animEntry;
+            RecipeRecord record = build(entry.category(), entry.recipe(), animLayout, collector);
+            if (record == null) {
+                io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.warn(
+                        "动图记录为空: {}", entry.category().getRecipeType().getUid());
+                return;
+            }
+            if (animFrames != null && animFrames.size() >= 2) {
+                byte[] gif = io.github.zgxhzhr.meowarchive.exporter.recipe.GifEncoder
+                        .encode(animFrames, 80);
+                if (gif == null) {
+                    io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.warn(
+                            "动图编码返回 null: {} 帧", animFrames.size());
+                }
+                if (gif != null) {
+                    String animKey = "anim:"
+                            + io.github.zgxhzhr.meowarchive.exporter.recipe.Hashes
+                                    .sha256Hex(gif).substring(0, 16);
+                    collector.assets().add(
+                            new io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeAsset(
+                                    animKey,
+                                    io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeAsset.TYPE_BACKGROUND,
+                                    animFrames.get(0).getWidth(), animFrames.get(0).getHeight(),
+                                    java.util.Base64.getEncoder().encodeToString(gif)));
+                    record.backgroundAnim = animKey;
+                    record.backgroundFrames = animFrames.size();
+                }
+            }
+            collector.accept(record);
+        } catch (Throwable ignored) {
+            // 单条失败不影响整体
+        } finally {
+            animEntry = null;
+            animLayout = null;
+            animFrames = null;
+            animSeen = null;
+        }
+    }
+
     private static final java.util.Map<String, String> EN_CACHE = new java.util.HashMap<>();
     private static final java.util.Set<String> EN_LOADED = new java.util.HashSet<>();
 
