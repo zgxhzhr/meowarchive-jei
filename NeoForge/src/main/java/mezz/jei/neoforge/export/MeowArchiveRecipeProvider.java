@@ -203,13 +203,15 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         String cacheKey = category.getRecipeType().getUid() + "|"
                 + layout.getRect().getWidth() + "x" + layout.getRect().getHeight()
                 + "|" + slotSignature(layout);
-        CachedBg cachedEntry = null;
+        // 查类别/布局级缓存：阶段 A 已采过底图（含动图）就直接复用
+        CachedBg cachedEntry = guiOnlyMode() ? null : BG_CACHE.get(cacheKey);
         CachedBg cached = cachedEntry;
 
         // 底图按「类别 + 尺寸」缓存：静态类别只渲染一次，后续复用
         RecipeExportRenderer.Rendered clean = RecipeExportRenderer.render(
                 layout, true, true, cached == null ? warmup : 0);
-        String bgKey = cached == null ? storeImage(collector.assets(), clean.image()) : cached.key;
+        // 底图始终用本条配方自己渲染的结果：同布局不同填充模式画面不同
+        String bgKey = storeImage(collector.assets(), clean.image());
         if (bgKey != null && !bgKey.isBlank()) {
             record.background = bgKey;
         }
