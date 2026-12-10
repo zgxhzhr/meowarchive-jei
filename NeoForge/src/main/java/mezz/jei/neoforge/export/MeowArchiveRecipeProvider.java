@@ -215,7 +215,10 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         if (bgKey != null && !bgKey.isBlank()) {
             record.background = bgKey;
         }
-        if (cached != null) {
+        // 动图由该布局的第一条配方采得，它的格子高亮与那条配方绑定：
+        // 只挂给该布局的第一条配方，其余配方用各自的静态底图，避免错位
+        if (cached != null && cached.anim != null && !cached.anim.isBlank()
+                && animAttached.add(cacheKey)) {
             record.backgroundAnim = cached.anim;
             record.backgroundFrames = cached.frames;
             bgCacheHits++;
@@ -1090,11 +1093,14 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
     }
 
     private static final java.util.Map<String, CachedBg> BG_CACHE = new java.util.HashMap<>();
+    /** 已挂过动图的布局键，保证每个布局只有一个配方带 GIF。 */
+    private static final java.util.Set<String> animAttached = new java.util.HashSet<>();
     private static int bgCacheHits;
 
     /** 导出开始时清缓存统计。 */
     static void resetBgCache() {
         BG_CACHE.clear();
+        animAttached.clear();
         bgCacheHits = 0;
     }
 
