@@ -202,18 +202,19 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                 .guisOnly();
         String cacheKey = category.getRecipeType().getUid() + "|"
                 + layout.getRect().getWidth() + "x" + layout.getRect().getHeight();
-        CachedBg cached = guiOnly ? null : BG_CACHE.get(cacheKey);
+        CachedBg cachedEntry = guiOnly ? null : BG_CACHE.get(cacheKey);
+        CachedBg cached = cachedEntry;
 
         // 底图按「类别 + 尺寸」缓存：静态类别只渲染一次，后续复用
         RecipeExportRenderer.Rendered clean = RecipeExportRenderer.render(
                 layout, true, true, cached == null ? warmup : 0);
-        String bgKey = cached == null ? storeImage(collector.assets(), clean.image()) : cached.key();
+        String bgKey = cached == null ? storeImage(collector.assets(), clean.image()) : cached.key;
         if (bgKey != null && !bgKey.isBlank()) {
             record.background = bgKey;
         }
         if (cached != null) {
-            record.backgroundAnim = cached.anim();
-            record.backgroundFrames = cached.frames();
+            record.backgroundAnim = cached.anim;
+            record.backgroundFrames = cached.frames;
             bgCacheHits++;
         }
 
@@ -228,9 +229,12 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                 record.textsLayer = textKey;
             }
         }
-        if (cached == null && !guiOnly && record.background != null) {
+        if (!guiOnly && record.background != null) {
+            // 每个类别只采一次：采到的底图/动图直接缓存复用，
+            // 动画类别不再逐条重采（否则每条都要等一个周期）
             BG_CACHE.put(cacheKey, new CachedBg(record.background,
-                    record.backgroundAnim, record.backgroundFrames));
+                    record.backgroundAnim, record.backgroundFrames,
+                    hashImage(clean.image())));
         }
         // 物品层不再生成：预览页用 slots + icon32 叠加，省掉一次完整渲染
         int i = 0;
@@ -744,7 +748,8 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             String cacheKey = entry.category().getRecipeType().getUid() + "|"
                     + layout.getRect().getWidth() + "x" + layout.getRect().getHeight();
             // 该类别已经采过动画：直接复用缓存，不再逐帧
-            if (!guiOnlyMode() && BG_CACHE.containsKey(cacheKey)) {
+            CachedBg known = BG_CACHE.get(cacheKey);
+            if (!guiOnlyMode() && known != null) {
                 renderOne(entryObj, collector);
                 return true;
             }
@@ -897,7 +902,8 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             }
             if (animCacheKey != null && record.background != null) {
                 BG_CACHE.put(animCacheKey, new CachedBg(record.background,
-                        record.backgroundAnim, record.backgroundFrames));
+                        record.backgroundAnim, record.backgroundFrames,
+                        animSigs == null || animSigs.isEmpty() ? "" : animSigs.get(0)));
             }
             collector.accept(record);
         } catch (Throwable ignored) {
@@ -960,7 +966,20 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
     }
 
     /** 缓存的底图（按类别 + 尺寸）。 */
-    private record CachedBg(String key, String anim, int frames) {
+    private static final class CachedBg {
+        String key;
+        String anim;
+        int frames;
+        String hash;
+        boolean stable;
+        boolean rejected;
+
+        CachedBg(String key, String anim, int frames, String hash) {
+            this.key = key;
+            this.anim = anim;
+            this.frames = frames;
+            this.hash = hash;
+        }
     }
 
     private static final java.util.Map<String, CachedBg> BG_CACHE = new java.util.HashMap<>();
