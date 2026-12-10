@@ -176,13 +176,17 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         });
 
         // 2) 再做布局离屏渲染，拿干净底图与槽位矩形
-        RecipeExportRenderer.Rendered clean = RecipeExportRenderer.render(layout, true, true);
-        RecipeExportRenderer.Rendered full = RecipeExportRenderer.render(layout, false, true);
+        // 动画型类别（装配序列、灌注等）需要预热到稳定相位；普通类别直接 0 帧，省时间
+        // 统一预热：让动画元素（箭头脉动、序列推进）推进到固定相位，
+        // 同类底图因此逐像素一致，天然去重
+        int warmup = 20;
+        RecipeExportRenderer.Rendered clean = RecipeExportRenderer.render(layout, true, true, warmup);
+        RecipeExportRenderer.Rendered full = RecipeExportRenderer.render(layout, false, true, warmup);
         // 第三遍：保留文字、抑制物品 → 文字层 = 该图 − 底图（像素级还原游戏字体）
         // 没有文字就不必再渲染一遍文字层（省一次离屏渲染，也避免生成全透明的空图）
         RecipeExportRenderer.Rendered textShown = clean.texts().isEmpty()
                 ? null
-                : RecipeExportRenderer.render(layout, true, false);
+                : RecipeExportRenderer.render(layout, true, false, warmup);
 
             String key = storeImage(collector.assets(), clean.image());
             if (key != null && !key.isBlank()) {
@@ -347,7 +351,11 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
     /** 取配方的产出物品命名空间；拿不到返回 null（视为未知，放行）。 */
     private static String resultNamespace(Object recipe) {
         try {
-            if (!(recipe instanceof net.minecraft.world.item.crafting.Recipe<?> r)) {
+            Object raw = recipe;
+            if (raw instanceof net.minecraft.world.item.crafting.RecipeHolder<?> holder) {
+                raw = holder.value();
+            }
+            if (!(raw instanceof net.minecraft.world.item.crafting.Recipe<?> r)) {
                 return null;
             }
             var mc = net.minecraft.client.Minecraft.getInstance();
@@ -419,10 +427,6 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
      * （它们无法满足"产出物含有目标模组物品"这条判据）。
      */
     private boolean keep(RecipeRecord record) {
-        // GUI 导出只要有类别的底图，产出物过滤一律不参与
-        if (io.github.zgxhzhr.meowarchive.exporter.recipe.api.RecipeExportApi.guisOnly()) {
-            return true;
-        }
         // 只排除 JEI 运行时合成的铁砧组合（附魔/修复），它们是组合而非配方；
         // 其余拿不到 raw 的类别照常导出，否则整类机器配方会被静默丢掉
         String catId = record.recipeId.split("#")[0];
@@ -506,8 +510,19 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             // GUI 导出只需要底图：每个类别渲染一条即可，其余跳过
             boolean guiOnly = io.github.zgxhzhr.meowarchive.exporter.recipe.api.RecipeExportApi
                     .guisOnly();
-            if (guiOnly && !recipes.isEmpty()) {
-                out.add(new Entry(category, recipes.get(0)));
+            if (guiOnly) {
+                // 只要产出物命中目标模组的配方：它的布局就是这张底图
+                Object picked = null;
+                for (Object candidate : recipes) {
+                    String outNs = resultNamespace(candidate);
+                    if (outNs == null ? catNs.equals(namespace) : outNs.equals(namespace)) {
+                        picked = candidate;
+                        break;
+                    }
+                }
+                if (picked != null) {
+                    out.add(new Entry(category, picked));
+                }
                 continue;
             }
             for (Object recipe : recipes) {
@@ -525,6 +540,11 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                 out.add(new Entry(category, recipe));
             }
         }
+        io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.info(
+                "枚举：类别 {}，放行 {}，产出 {}（guiOnly={}，ns={}，联动={}）",
+                catTotal, catAllowed, out.size(),
+                io.github.zgxhzhr.meowarchive.exporter.recipe.api.RecipeExportApi.guisOnly(),
+                namespace, allowedNamespaces);
         return out;
     }
 
@@ -538,11 +558,15 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                     (IRecipeCategory) entry.category(), entry.recipe(),
                     rt.getJeiHelpers().getFocusFactory().getEmptyFocusGroup());
             if (opt.isEmpty()) {
+                io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.warn(
+                        "布局不可用: {}", entry.category().getRecipeType().getUid());
                 return false;
             }
             IRecipeLayoutDrawable<?> layout = (IRecipeLayoutDrawable<?>) opt.get();
             RecipeRecord record = build(entry.category(), entry.recipe(), layout, collector);
             if (record == null) {
+                io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.warn(
+                        "build 返回 null: {}", entry.category().getRecipeType().getUid());
                 return false;
             }
             collector.accept(record);

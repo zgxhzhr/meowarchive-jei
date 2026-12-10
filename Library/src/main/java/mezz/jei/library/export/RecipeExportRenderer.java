@@ -41,6 +41,11 @@ import java.util.List;
 public final class RecipeExportRenderer {
 
 	/** 渲染结果：图像 + 槽位（相对图像左上角的像素坐标）。 */
+	/** 导出时固定使用的 GUI 缩放（与玩家设置无关）。 */
+	private static final double EXPORT_GUI_SCALE = 3.0;
+	/** 正式绘制前的预热帧数：让动画型类别推进到稳定相位。 */
+	private static final int WARMUP_FRAMES = 20;
+
 	public record Rendered(BufferedImage image, List<RecipeExportSupport.SlotBounds> slots,
 			List<TextBounds> texts) {
 	}
@@ -57,7 +62,7 @@ public final class RecipeExportRenderer {
 	 * @param skipItems true 时只画底板（干净底图），false 时画完整配方
 	 */
 	public static Rendered render(IRecipeLayoutDrawable<?> layout, boolean skipItems) {
-		return render(layout, skipItems, true);
+		return render(layout, skipItems, true, 0);
 	}
 
 	/**
@@ -65,9 +70,18 @@ public final class RecipeExportRenderer {
 	 * @param skipText  是否抑制文字（false 时文字正常绘制，用于生成"文字层"图层）
 	 */
 	public static Rendered render(IRecipeLayoutDrawable<?> layout, boolean skipItems, boolean skipText) {
+		return render(layout, skipItems, skipText, WARMUP_FRAMES);
+	}
+
+	/**
+	 * @param warmupFrames 正式绘制前的预热帧数；动画型类别用，普通类别传 0 省时间
+	 */
+	public static Rendered render(IRecipeLayoutDrawable<?> layout, boolean skipItems, boolean skipText,
+			int warmupFrames) {
 		Minecraft client = Minecraft.getInstance();
 		Window window = client.getWindow();
-		double guiScale = window.getGuiScale();
+		// 导出固定用 GUI 缩放 3：输出尺寸与玩家的界面缩放无关，同类底图唯一
+		double guiScale = EXPORT_GUI_SCALE;
 		// 先定位再取矩形：rect 在 setPosition 之前是 (0,0)，会导致裁剪原点为负数
 		final int padEarly = 8;
 		layout.setPosition(padEarly, padEarly);
@@ -100,6 +114,19 @@ public final class RecipeExportRenderer {
 				: new GuiGraphics(client, client.renderBuffers().bufferSource());
 		// 绘制起点内移：JEI 的底板会画到布局矩形外面几像素，留出余量才不会被裁掉
 		final int pad = padEarly;
+		// 预热：动画型类别（如 Create 的装配序列）按帧推进，先空跑若干帧到稳定相位
+		for (int warm = 0; warm < warmupFrames; warm++) {
+			RecipeExportSupport.begin(skipItems, true);
+			try {
+				layout.drawRecipe(graphics, -1, -1);
+			} finally {
+				RecipeExportSupport.end();
+			}
+		}
+		graphics.flush();
+		// 清掉预热留下的残留像素，再正式绘制一帧
+		RenderSystem.clear(256, Minecraft.ON_OSX);
+
 		RecipeExportSupport.begin(skipItems, true);
 		try {
 			// 鼠标坐标传 -1：传 0,0 会落在第一格上，JEI 会画悬停高亮
