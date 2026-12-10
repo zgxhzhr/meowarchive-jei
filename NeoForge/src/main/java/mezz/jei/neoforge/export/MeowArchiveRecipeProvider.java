@@ -320,6 +320,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             machine.namespace = uid.getNamespace();
             machine.source = io.github.zgxhzhr.meowarchive.exporter.recipe.MachineRef
                     .sourceOf(machine.namespace);
+            machine.linked = allowedNamespaces.contains(machine.namespace);
             machine.modName = net.neoforged.fml.ModList.get()
                     .getModContainerById(machine.namespace)
                     .map(c -> c.getModInfo().getDisplayName()).orElse(machine.namespace);
@@ -489,6 +490,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                             .sorted().toList());
         }
         int catTotal = 0;
+        int scanned = 0;
         int catAllowed = 0;
         for (IRecipeCategory<?> category : manager.createRecipeCategoryLookup()
                 .includeHidden().get().toList()) {
@@ -514,8 +516,8 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                 // 只要产出物命中目标模组的配方：它的布局就是这张底图
                 Object picked = null;
                 for (Object candidate : recipes) {
-                    String outNs = resultNamespace(candidate);
-                    if (outNs == null ? catNs.equals(namespace) : outNs.equals(namespace)) {
+                    Boolean hit = producesTarget(candidate);
+                    if (hit == null ? catNs.equals(namespace) : hit) {
                         picked = candidate;
                         break;
                     }
@@ -529,22 +531,26 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                 if (limit > 0 && out.size() >= limit) {
                     break;
                 }
-                // 前置过滤 2：原版类别按产出物命名空间过滤（不渲染就能判断）
-                if (vanillaCat) {
-                    String outNs = resultNamespace(recipe);
-                    if (outNs != null && !outNs.equals(namespace)) {
-                        skipped++;
-                        continue;
-                    }
+                // 前置过滤 2：产出物必须属于目标模组的物品集（所有类别都适用）
+                scanned++;
+                Boolean hit = producesTarget(recipe);
+                if (hit != null && !hit) {
+                    skipped++;
+                    continue;
+                }
+                if (hit == null && !catNs.equals(namespace)) {
+                    // 拿不到产出时只放行本模组自己的类别
+                    skipped++;
+                    continue;
                 }
                 out.add(new Entry(category, recipe));
             }
         }
         io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.info(
-                "枚举：类别 {}，放行 {}，产出 {}（guiOnly={}，ns={}，联动={}）",
-                catTotal, catAllowed, out.size(),
+                "枚举：类别 {}，放行 {}，扫过配方 {}，进入渲染 {}（guiOnly={}，联动={}）",
+                catTotal, catAllowed, scanned, out.size(),
                 io.github.zgxhzhr.meowarchive.exporter.recipe.api.RecipeExportApi.guisOnly(),
-                namespace, allowedNamespaces);
+                allowedNamespaces);
         return out;
     }
 
@@ -657,16 +663,25 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             return true;
         }
         try {
-            // 只在画面发生变化时入列：固定采样会存大量相同帧，体积爆炸
+            // 按 ~50ms（一 tick）采样：动画状态按 tick 变化，逐帧采样只会得到重复帧
+            long now = System.nanoTime();
+            long elapsedMs = (now - animStart) / 1_000_000L;
+            if (now - animLastSample < 45_000_000L) {
+                if (elapsedMs >= 30_000L) {
+                    finishFrames(collector);
+                    return true;
+                }
+                return false;
+            }
+            animLastSample = now;
+
             RecipeExportRenderer.Rendered next = RecipeExportRenderer.render(animLayout, true, true, 1);
             byte[] png = toPng(next.image());
             String sig = io.github.zgxhzhr.meowarchive.exporter.recipe.Hashes
                     .sha256Hex(png).substring(0, 16);
-            animSamples++;
-            long elapsedMs = (System.nanoTime() - animStart) / 1_000_000L;
             if (sig.equals(animSigs.get(animSigs.size() - 1))) {
-                // 画面没变：静态类别或动画长停，超量/超时都收尾
-                if (animSamples >= 200 || elapsedMs >= 4000) {
+                // 状态没变：继续等到下一个 tick，或到 30 秒兜底
+                if (elapsedMs >= 30_000L) {
                     finishFrames(collector);
                     return true;
                 }
@@ -675,15 +690,13 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             animFramePng.add(png);
             animSigs.add(sig);
 
-            // 周期判定：回到首帧 = 一个完整周期
+            // 回到首帧 = 完整周期
             if (animSigs.get(0).equals(sig)) {
                 finishFrames(collector);
                 return true;
             }
-            // 不同帧太多仍未回归 → 判定为非周期动画，不出动图
-            if (animSigs.size() - 1 >= 120 || elapsedMs >= 4000) {
-                io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.info(
-                        "非周期动画，按 40 帧窗口输出：{}", animSigs.size());
+            // 30 秒仍未回归 → 非周期（连续推进类），走固定窗口
+            if (elapsedMs >= 30_000L) {
                 animPeriodic = false;
                 finishFrames(collector);
                 return true;
@@ -731,14 +744,15 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                 return;
             }
             if (animFramePng != null && animFramePng.size() >= 2) {
-                int take;
+                int total;
                 if (animPeriodic) {
                     // 末尾那帧等于首帧，去掉后循环才无缝
-                    take = animFramePng.size() > 1 ? animFramePng.size() - 1 : animFramePng.size();
+                    total = animFramePng.size() > 1 ? animFramePng.size() - 1 : animFramePng.size();
                 } else {
                     // 非周期：固定 40 帧窗口（约 2 秒），不追完整周期
-                    take = Math.min(40, animFramePng.size());
+                    total = Math.min(40, animFramePng.size());
                 }
+                int take = total;
                 java.util.List<java.awt.image.BufferedImage> outFrames = new java.util.ArrayList<>(take);
                 java.util.List<byte[]> srcFrames = animFramePng.subList(0, take);
                 for (byte[] png : srcFrames) {
@@ -777,6 +791,51 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             animLayout = null;
             animFramePng = null;
             animSigs = null;
+        }
+    }
+
+    /** 目标模组的物品 id 集合（导出开始算一次）。 */
+    private java.util.Set<String> targetItems;
+
+    private java.util.Set<String> targetItems() {
+        if (targetItems != null) {
+            return targetItems;
+        }
+        java.util.Set<String> set = new java.util.HashSet<>();
+        for (net.minecraft.world.item.Item item : net.minecraft.core.registries.BuiltInRegistries.ITEM) {
+            var key = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item);
+            if (key != null && key.getNamespace().equals(namespace)) {
+                set.add(key.toString());
+            }
+        }
+        targetItems = set;
+        return set;
+    }
+
+    /** 这条配方的产出是否属于目标模组的物品集。 */
+    private Boolean producesTarget(Object recipe) {
+        try {
+            Object raw = recipe;
+            if (raw instanceof net.minecraft.world.item.crafting.RecipeHolder<?> holder) {
+                raw = holder.value();
+            }
+            if (!(raw instanceof net.minecraft.world.item.crafting.Recipe<?> r)) {
+                return null;
+            }
+            var mc = net.minecraft.client.Minecraft.getInstance();
+            var server = mc.getSingleplayerServer();
+            if (server == null) {
+                return null;
+            }
+            net.minecraft.world.item.ItemStack result = r.getResultItem(server.registryAccess());
+            if (result == null || result.isEmpty()) {
+                return null;
+            }
+            String id = net.minecraft.core.registries.BuiltInRegistries.ITEM
+                    .getKey(result.getItem()).toString();
+            return targetItems().contains(id);
+        } catch (Throwable t) {
+            return null;
         }
     }
 
