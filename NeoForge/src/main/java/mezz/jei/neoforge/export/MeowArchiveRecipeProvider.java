@@ -208,8 +208,9 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         CachedBg cached = cachedEntry;
 
         // 底图按「类别 + 尺寸」缓存：静态类别只渲染一次，后续复用
-        RecipeExportRenderer.Rendered clean = RecipeExportRenderer.render(
-                layout, true, true, cached == null ? warmup : 0);
+        // 固定用同一预热帧数：探测与最终产物必须是同一相位，否则哈希对不上、
+        // 「该图案是否已采过动图」的判断会失效
+        RecipeExportRenderer.Rendered clean = RecipeExportRenderer.render(layout, true, true, warmup);
         // 底图始终用本条配方自己渲染的结果：同布局不同填充模式画面不同
         String bgKey = storeImage(collector.assets(), clean.image());
         if (bgKey != null && !bgKey.isBlank()) {
@@ -698,6 +699,11 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                 }
             }
             BG_CACHE.put(cacheKey, new CachedBg(bgKey, animKey, frames, ""));
+            // 阶段 A 只写缓存不产出记录，这里必须同步登记，
+            // 否则阶段 B 会以为这张底图还没采过动图
+            if (animKey != null && !animKey.isBlank()) {
+                animFor.add(bgKey);
+            }
         } catch (Throwable ignored) {
             // 单类别失败不影响整体
         }
@@ -852,12 +858,25 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             String cacheKey = entry.category().getRecipeType().getUid() + "|"
                     + layout.getRect().getWidth() + "x" + layout.getRect().getHeight()
                     + "|" + slotSignature(layout);
-            // 该类别已经采过动画：直接复用缓存，不再逐帧
+            // 该布局已采过动画时，还要看这条配方的「填充模式」是否也采过：
+            // 同布局不同图案（哪些格子有料）画面不同，必须各自采一次
             CachedBg known = BG_CACHE.get(cacheKey);
             if (!guiOnlyMode() && known != null) {
-                renderOne(entryObj, collector);
-                return true;
+                if (known.anim == null || known.anim.isBlank()) {
+                    renderOne(entryObj, collector);
+                    return true;
+                }
+                RecipeExportRenderer.Rendered probe = RecipeExportRenderer.render(layout, true, true, 20);
+                String probeKey = storeImage(collector.assets(), probe.image());
+                io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.info(
+                        "ANIMCHK|{}|{}|{}", cacheKey, probeKey, animFor.contains(probeKey));
+                if (animFor.contains(probeKey)) {
+                    renderOne(entryObj, collector);
+                    return true;
+                }
             }
+            io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.info(
+                    "ANIMCAP|{}|{}", cacheKey, animFor.size());
             animCacheKey = cacheKey;
             RecipeExportRenderer.Rendered first = RecipeExportRenderer.render(layout, true, true, 1);
             animEntry = entryObj;
@@ -1095,12 +1114,15 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
     private static final java.util.Map<String, CachedBg> BG_CACHE = new java.util.HashMap<>();
     /** 已挂过动图的布局键，保证每个布局只有一个配方带 GIF。 */
     private static final java.util.Set<String> animAttached = new java.util.HashSet<>();
+    /** 已经有动图变体的底图哈希（按填充模式，而不是按布局）。 */
+    private static final java.util.Set<String> animFor = new java.util.HashSet<>();
     private static int bgCacheHits;
 
     /** 导出开始时清缓存统计。 */
     static void resetBgCache() {
         BG_CACHE.clear();
         animAttached.clear();
+        animFor.clear();
         bgCacheHits = 0;
     }
 
