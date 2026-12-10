@@ -576,6 +576,17 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         }
     }
 
+    /** 转 PNG 字节：帧以压缩形式保存，长序列也不吃内存。 */
+    private static byte[] toPng(java.awt.image.BufferedImage image) {
+        try {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            javax.imageio.ImageIO.write(image, "png", out);
+            return out.toByteArray();
+        } catch (Throwable t) {
+            return new byte[0];
+        }
+    }
+
     /** 图像内容哈希，用于判断相邻帧是否相同。 */
     private static String hashImage(java.awt.image.BufferedImage image) {
         try {
@@ -591,9 +602,14 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
     // ---- 跨帧采集：动图由类别按 tick/墙钟驱动，必须跨渲染帧采 ----
     private Object animEntry;
     private IRecipeLayoutDrawable<?> animLayout;
-    private java.util.List<java.awt.image.BufferedImage> animFrames;
-    private String animFirstSig;
-    private java.util.Set<String> animSeen;
+    private java.util.List<byte[]> animFramePng;
+    private java.util.List<String> animSigs;
+    private int animWidth;
+    private int animHeight;
+    private long animLastSample;
+    private boolean animPeriodic = true;
+    private int animSamples;
+    private long animStart;
 
     @Override
     public boolean supportsFrames() {
@@ -604,7 +620,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
     public boolean beginFrames(Object entryObj, RecipeCollector collector) {
         animEntry = null;
         animLayout = null;
-        animFrames = null;
+        animFramePng = null;
         try {
             Entry entry = (Entry) entryObj;
             IJeiRuntime rt = Internal.getJeiRuntime();
@@ -618,11 +634,17 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             RecipeExportRenderer.Rendered first = RecipeExportRenderer.render(layout, true, true, 1);
             animEntry = entryObj;
             animLayout = layout;
-            animFrames = new java.util.ArrayList<>();
-            animFrames.add(first.image());
-            animFirstSig = hashImage(first.image());
-            animSeen = new java.util.HashSet<>();
-            animSeen.add(animFirstSig);
+            animFramePng = new java.util.ArrayList<>();
+            animSigs = new java.util.ArrayList<>();
+            byte[] firstPng = toPng(first.image());
+            animFramePng.add(firstPng);
+            animSigs.add(io.github.zgxhzhr.meowarchive.exporter.recipe.Hashes
+                    .sha256Hex(firstPng).substring(0, 16));
+            animWidth = first.image().getWidth();
+            animHeight = first.image().getHeight();
+            animPeriodic = true;
+            animSamples = 0;
+            animStart = System.nanoTime();
             return false;
         } catch (Throwable t) {
             return true;
@@ -631,18 +653,40 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
 
     @Override
     public boolean nextFrame(RecipeCollector collector) {
-        if (animEntry == null || animLayout == null || animFrames == null) {
+        if (animEntry == null || animLayout == null || animFramePng == null) {
             return true;
         }
         try {
+            // 只在画面发生变化时入列：固定采样会存大量相同帧，体积爆炸
             RecipeExportRenderer.Rendered next = RecipeExportRenderer.render(animLayout, true, true, 1);
-            String sig = hashImage(next.image());
-            if (sig.equals(animFirstSig) || animFrames.size() >= 40) {
+            byte[] png = toPng(next.image());
+            String sig = io.github.zgxhzhr.meowarchive.exporter.recipe.Hashes
+                    .sha256Hex(png).substring(0, 16);
+            animSamples++;
+            long elapsedMs = (System.nanoTime() - animStart) / 1_000_000L;
+            if (sig.equals(animSigs.get(animSigs.size() - 1))) {
+                // 画面没变：静态类别或动画长停，超量/超时都收尾
+                if (animSamples >= 200 || elapsedMs >= 4000) {
+                    finishFrames(collector);
+                    return true;
+                }
+                return false;
+            }
+            animFramePng.add(png);
+            animSigs.add(sig);
+
+            // 周期判定：回到首帧 = 一个完整周期
+            if (animSigs.get(0).equals(sig)) {
                 finishFrames(collector);
                 return true;
             }
-            if (animSeen.add(sig)) {
-                animFrames.add(next.image());
+            // 不同帧太多仍未回归 → 判定为非周期动画，不出动图
+            if (animSigs.size() - 1 >= 120 || elapsedMs >= 4000) {
+                io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.info(
+                        "非周期动画，按 40 帧窗口输出：{}", animSigs.size());
+                animPeriodic = false;
+                finishFrames(collector);
+                return true;
             }
             return false;
         } catch (Throwable t) {
@@ -651,14 +695,32 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         }
     }
 
+    /** 返回最小周期（帧），找不到返回 0。要求至少覆盖一个完整重复段。 */
+    private static int periodFrames(java.util.List<String> sigs) {
+        int n = sigs.size();
+        for (int t = 1; t <= n / 2; t++) {
+            boolean ok = true;
+            for (int i = 0; i + t < n; i++) {
+                if (!sigs.get(i).equals(sigs.get(i + t))) {
+                    ok = false;
+                    break;
+                }
+            }
+            if (ok) {
+                return t;
+            }
+        }
+        return 0;
+    }
+
     private int framesLogged;
 
     private void finishFrames(RecipeCollector collector) {
         try {
-            if (framesLogged < 8 && animFrames != null) {
+            if (framesLogged < 8 && animFramePng != null) {
                 framesLogged++;
                 io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.info(
-                        "跨帧采集：{} 帧（{}）", animFrames.size(),
+                        "跨帧采集：{} 帧（{}）", animFramePng.size(),
                         ((Entry) animEntry).category().getRecipeType().getUid());
             }
             Entry entry = (Entry) animEntry;
@@ -668,12 +730,30 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                         "动图记录为空: {}", entry.category().getRecipeType().getUid());
                 return;
             }
-            if (animFrames != null && animFrames.size() >= 2) {
+            if (animFramePng != null && animFramePng.size() >= 2) {
+                int take;
+                if (animPeriodic) {
+                    // 末尾那帧等于首帧，去掉后循环才无缝
+                    take = animFramePng.size() > 1 ? animFramePng.size() - 1 : animFramePng.size();
+                } else {
+                    // 非周期：固定 40 帧窗口（约 2 秒），不追完整周期
+                    take = Math.min(40, animFramePng.size());
+                }
+                java.util.List<java.awt.image.BufferedImage> outFrames = new java.util.ArrayList<>(take);
+                java.util.List<byte[]> srcFrames = animFramePng.subList(0, take);
+                for (byte[] png : srcFrames) {
+                    try {
+                        outFrames.add(javax.imageio.ImageIO.read(
+                                new java.io.ByteArrayInputStream(png)));
+                    } catch (Exception ignored) {
+                        // 单帧解不开就跳过
+                    }
+                }
                 byte[] gif = io.github.zgxhzhr.meowarchive.exporter.recipe.GifEncoder
-                        .encode(animFrames, 80);
+                        .encode(outFrames, 50);
                 if (gif == null) {
                     io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.warn(
-                            "动图编码返回 null: {} 帧", animFrames.size());
+                            "动图编码返回 null: {} 帧", animFramePng.size());
                 }
                 if (gif != null) {
                     String animKey = "anim:"
@@ -683,10 +763,10 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                             new io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeAsset(
                                     animKey,
                                     io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeAsset.TYPE_BACKGROUND,
-                                    animFrames.get(0).getWidth(), animFrames.get(0).getHeight(),
+                                    animWidth, animHeight,
                                     java.util.Base64.getEncoder().encodeToString(gif)));
                     record.backgroundAnim = animKey;
-                    record.backgroundFrames = animFrames.size();
+                    record.backgroundFrames = outFrames.size();
                 }
             }
             collector.accept(record);
@@ -695,8 +775,8 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         } finally {
             animEntry = null;
             animLayout = null;
-            animFrames = null;
-            animSeen = null;
+            animFramePng = null;
+            animSigs = null;
         }
     }
 
