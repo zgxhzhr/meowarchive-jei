@@ -620,6 +620,52 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         }
     }
 
+    /** 阶段 A：只把底图（首帧 PNG + 动图 GIF）写进资产与缓存，不产出记录。 */
+    private void storeBackgroundOnly(
+            io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeCollector collector, Entry entry) {
+        try {
+            if (animFramePng == null || animFramePng.isEmpty()) {
+                return;
+            }
+            String cacheKey = entry.category().getRecipeType().getUid() + "|"
+                    + animLayout.getRect().getWidth() + "x" + animLayout.getRect().getHeight();
+            java.awt.image.BufferedImage first = javax.imageio.ImageIO.read(
+                    new java.io.ByteArrayInputStream(animFramePng.get(0)));
+            String bgKey = first == null ? "" : storePng(collector.assets(), first,
+                    first.getWidth());
+            String animKey = "";
+            int frames = 0;
+            if (animFramePng.size() >= 2) {
+                java.util.List<java.awt.image.BufferedImage> list = new java.util.ArrayList<>();
+                for (byte[] png : animFramePng) {
+                    java.awt.image.BufferedImage img = javax.imageio.ImageIO.read(
+                            new java.io.ByteArrayInputStream(png));
+                    if (img != null) {
+                        list.add(img);
+                    }
+                }
+                if (list.size() >= 2) {
+                    byte[] gif = io.github.zgxhzhr.meowarchive.exporter.render.ImageUtil.gif(
+                            list, java.util.Collections.nCopies(list.size(), 50));
+                    if (gif != null && gif.length > 0) {
+                        animKey = "anim:" + io.github.zgxhzhr.meowarchive.exporter.recipe.Hashes
+                                .sha256Hex(gif).substring(0, 16);
+                        collector.assets().add(
+                                new io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeAsset(
+                                        animKey,
+                                        io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeAsset.TYPE_BACKGROUND,
+                                        list.get(0).getWidth(), list.get(0).getHeight(),
+                                        java.util.Base64.getEncoder().encodeToString(gif)));
+                        frames = list.size();
+                    }
+                }
+            }
+            BG_CACHE.put(cacheKey, new CachedBg(bgKey, animKey, frames, ""));
+        } catch (Throwable ignored) {
+            // 单类别失败不影响整体
+        }
+    }
+
     /** 流体静态平面图标：复用导出机的流体渲染。 */
     private static String storeFluidIcon(
             io.github.zgxhzhr.meowarchive.exporter.recipe.AssetTable assets,
@@ -724,6 +770,15 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
     private String animCacheKey;
     private int animSamples;
     private long animStart;
+
+    @Override
+    public String categoryKeyOf(Object entryObj) {
+        try {
+            return ((Entry) entryObj).category().getRecipeType().getUid().toString();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
 
     @Override
     public boolean supportsFrames() {
@@ -854,6 +909,11 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                         ((Entry) animEntry).category().getRecipeType().getUid());
             }
             Entry entry = (Entry) animEntry;
+            if (io.github.zgxhzhr.meowarchive.exporter.recipe.api.RecipeExportApi
+                    .backgroundPhase()) {
+                storeBackgroundOnly(collector, entry);
+                return;
+            }
             RecipeRecord record = build(entry.category(), entry.recipe(), animLayout, collector);
             if (record == null) {
                 io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.warn(
