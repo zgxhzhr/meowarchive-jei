@@ -218,6 +218,9 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         }
         // 动图由该布局的第一条配方采得，它的格子高亮与那条配方绑定：
         // 只挂给该布局的第一条配方，其余配方用各自的静态底图，避免错位
+        io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.info(
+                "BUILDHASH|{}|{}", bgKey,
+                cached == null ? "nocache" : (cached.anim == null ? "noanim" : cached.anim));
         if (cached != null && cached.anim != null && !cached.anim.isBlank()
                 && animAttached.add(cacheKey)) {
             record.backgroundAnim = cached.anim;
@@ -858,6 +861,22 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             String cacheKey = entry.category().getRecipeType().getUid() + "|"
                     + layout.getRect().getWidth() + "x" + layout.getRect().getHeight()
                     + "|" + slotSignature(layout);
+            // 阶段 A 期间：先用静态渲染盘点图案（不采动画），采到新图案才开始采
+            if (io.github.zgxhzhr.meowarchive.exporter.recipe.api.RecipeExportApi
+                    .backgroundPhase()) {
+                RecipeExportRenderer.Rendered probeA = RecipeExportRenderer.render(layout, true, true, 20);
+                String probeAKey = storeImage(collector.assets(), probeA.image());
+                if (animFor.contains(probeAKey)) {
+                    return true;   // 该图案已采过，跳过
+                }
+                animCacheKey = cacheKey;
+                animEntry = entryObj;
+                animLayout = layout;
+                animFramePng = new java.util.ArrayList<>();
+                animSamples = 0;
+                animStart = System.nanoTime();
+                return false;      // 开始逐帧采集
+            }
             // 该布局已采过动画时，还要看这条配方的「填充模式」是否也采过：
             // 同布局不同图案（哪些格子有料）画面不同，必须各自采一次
             CachedBg known = BG_CACHE.get(cacheKey);
@@ -908,7 +927,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             long now = System.nanoTime();
             long elapsedMs = (now - animStart) / 1_000_000L;
             if (now - animLastSample < 45_000_000L) {
-                if (elapsedMs >= 30_000L) {
+                if (elapsedMs >= 60_000L) {
                     finishFrames(collector);
                     return true;
                 }
@@ -922,7 +941,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                     .sha256Hex(png).substring(0, 16);
             if (sig.equals(animSigs.get(animSigs.size() - 1))) {
                 // 状态没变：继续等到下一个 tick，或到 30 秒兜底
-                if (elapsedMs >= 30_000L) {
+                if (elapsedMs >= 60_000L) {
                     finishFrames(collector);
                     return true;
                 }
@@ -937,7 +956,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                 return true;
             }
             // 30 秒仍未回归 → 非周期（连续推进类），走固定窗口
-            if (elapsedMs >= 30_000L) {
+            if (elapsedMs >= 60_000L) {
                 animPeriodic = false;
                 finishFrames(collector);
                 return true;
@@ -995,8 +1014,9 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                     // 末尾那帧等于首帧，去掉后循环才无缝
                     total = animFramePng.size() > 1 ? animFramePng.size() - 1 : animFramePng.size();
                 } else {
-                    // 非周期：固定 40 帧窗口（约 2 秒），不追完整周期
-                    total = Math.min(40, animFramePng.size());
+                    // 非周期：保留全部已采帧（最多 1200 帧 = 60 秒），
+                    // 截成固定窗口会让动画看起来"没有完整周期"
+                    total = Math.min(1200, animFramePng.size());
                 }
                 int take = total;
                 java.util.List<java.awt.image.BufferedImage> outFrames = new java.util.ArrayList<>(take);
