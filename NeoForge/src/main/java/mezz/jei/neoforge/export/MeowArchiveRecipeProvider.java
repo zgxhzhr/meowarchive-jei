@@ -758,12 +758,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                 animFor.add(cacheKey);
                 categoryAnimated.put(entry.category().getRecipeType().getUid().toString(), true);
             } else {
-                // 单条静态不足以判定整类：连续 3 个图案都静态才短路
-                String catKey = entry.category().getRecipeType().getUid().toString();
-                int streak = categoryStaticStreak.merge(catKey, 1, Integer::sum);
-                if (streak >= 3) {
-                    categoryAnimated.put(catKey, false);
-                }
+                // 单条静态只影响这一张，不标记整个类别
             }
         } catch (Throwable ignored) {
             // 单类别失败不影响整体
@@ -1047,9 +1042,9 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                     return true;
                 }
                 // 用图案键判定（像素哈希会随动画相位漂移，不能作为标识）
-                boolean skip = animFor.contains(cacheKey) || !animAttempted.add(cacheKey)
-                        || Boolean.FALSE.equals(
-                                categoryAnimated.get(entry.category().getRecipeType().getUid().toString()));
+                // 只按单个图案判定，不做类别级短路：
+                // 同类别里可能同时存在静态图案和动画图案，整类跳过会漏掉动画
+                boolean skip = animFor.contains(cacheKey) || !animAttempted.add(cacheKey);
                 if (skip) {
                     // 跳过采集也必须登记缓存，否则导出阶段会认为是新图案又采一遍
                     if (!BG_CACHE.containsKey(cacheKey)) {
