@@ -917,17 +917,14 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             // 阶段 A 期间：先用静态渲染盘点图案（不采动画），采到新图案才开始采
             if (io.github.zgxhzhr.meowarchive.exporter.recipe.api.RecipeExportApi
                     .backgroundPhase()) {
-                RecipeExportRenderer.Rendered probeA = RecipeExportRenderer.render(layout, true, true, 20);
-                String probeAKey = storeImage(collector.assets(), probeA.image());
+                // 用图案键判定（像素哈希会随动画相位漂移，不能作为标识）
                 if (animFor.contains(cacheKey) || !animAttempted.add(cacheKey)) {
-                    return true;   // 该图案已采过或已尝试过，跳过，避免无限重采
+                    return true;
                 }
-                String catId = entry.category().getRecipeType().getUid().toString();
-                if (Boolean.FALSE.equals(categoryAnimated.get(catId))) {
-                    return true;   // 该类别已证明是静态，其余图案直接跳过采集
+                String catIdA = entry.category().getRecipeType().getUid().toString();
+                if (Boolean.FALSE.equals(categoryAnimated.get(catIdA))) {
+                    return true;
                 }
-                // 未采过：不在这里手动初始化（会漏掉首帧/签名/宽高），
-                // 直接落到下面的标准采集流程
             }
             // 该布局已采过动画时，还要看这条配方的「填充模式」是否也采过：
             // 同布局不同图案（哪些格子有料）画面不同，必须各自采一次
@@ -937,11 +934,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                     renderOne(entryObj, collector);
                     return true;
                 }
-                RecipeExportRenderer.Rendered probe = RecipeExportRenderer.render(layout, true, true, 20);
-                String probeKey = storeImage(collector.assets(), probe.image());
-                io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.info(
-                        "ANIMCHK|{}|{}|{}", cacheKey, probeKey, animFor.contains(probeKey));
-                if (animFor.contains(probeKey)) {
+                if (animFor.contains(cacheKey)) {
                     renderOne(entryObj, collector);
                     return true;
                 }
