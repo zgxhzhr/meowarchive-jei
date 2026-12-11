@@ -1035,6 +1035,10 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                 RecipeExportRenderer.Rendered probeShape =
                         RecipeExportRenderer.render(layout, true, true, 20);
                 String shapeKey = "shape:" + pixelHash(probeShape.image());
+                io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.info(
+                        "PROBE|{}|{}|hit={}",
+                        entry.category().getRecipeType().getUid(), shapeKey,
+                        animByShape.containsKey(shapeKey));
                 String reuse = animByShape.get(shapeKey);
                 if (reuse != null) {
                     BG_CACHE.put(cacheKey, new CachedBg(
@@ -1203,6 +1207,12 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                         "跨帧采集：{} 帧（{}）", animFramePng.size(),
                         ((Entry) animEntry).category().getRecipeType().getUid());
             }
+            io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.info(
+                    "CAPDONE|{}|frames={}|maxDiffFirst={}|seen={}",
+                    ((Entry) animEntry).category().getRecipeType().getUid(),
+                    animFramePng == null ? 0 : animFramePng.size(),
+                    String.format("%.5f", animMaxDiffFromFirst),
+                    animSeenSigs.size());
             Entry entry = (Entry) animEntry;
             if (io.github.zgxhzhr.meowarchive.exporter.recipe.api.RecipeExportApi
                     .backgroundPhase()) {
