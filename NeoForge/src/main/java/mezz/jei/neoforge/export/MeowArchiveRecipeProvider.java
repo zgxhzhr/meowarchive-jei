@@ -1056,7 +1056,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                     .backgroundPhase()) {
                 // 先渲染一次静态底图：画面与已采过的相同就直接复用，不必再花时间采
                 RecipeExportRenderer.Rendered probeShape =
-                        RecipeExportRenderer.render(layout, true, true, 20);
+                        RecipeExportRenderer.render(layout, true, true, 1);
                 String shapeKey = "shape:" + pixelHash(probeShape.image());
                 io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.info(
                         "PROBE|{}|{}|hit={}",
@@ -1107,8 +1107,9 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.info(
                     "ANIMCAP|{}|{}", cacheKey, animFor.size());
             animCacheKey = cacheKey;
-            // 首帧必须用与探针相同的 warmup，否则像素哈希对不上，探针永远不命中
-            RecipeExportRenderer.Rendered first = RecipeExportRenderer.render(layout, true, true, 20);
+            // 首帧与后续逐帧采样用相同的 warmup（1），
+            // 否则首帧与其余帧相差若干帧的动画进度，会被误判成"画面在变"
+            RecipeExportRenderer.Rendered first = RecipeExportRenderer.render(layout, true, true, 1);
             animEntry = entryObj;
             animLayout = layout;
             animFramePng = new java.util.ArrayList<>();
