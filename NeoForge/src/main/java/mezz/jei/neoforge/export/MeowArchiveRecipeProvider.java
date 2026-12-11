@@ -1418,7 +1418,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
 
     /** -Dmeowarchive.fastJeiClock=true 时，按帧推进 JEI 动画时钟而不是等真实时间。 */
     private static final boolean fastJeiClock =
-            Boolean.parseBoolean(System.getProperty("meowarchive.fastJeiClock", "true"));
+            Boolean.parseBoolean(System.getProperty("meowarchive.fastJeiClock", "false"));
 
     /** 每帧代表的时长：快进时钟下每帧推进 1 秒，GIF 也按 1 秒播。 */
     private static final int FRAME_DELAY_MS = fastJeiClock ? 1000 : 50;
