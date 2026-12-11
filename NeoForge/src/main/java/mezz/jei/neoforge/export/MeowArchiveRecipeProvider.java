@@ -829,8 +829,16 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                     .fluid(id, fs.getFluid());
             var image = io.github.zgxhzhr.meowarchive.exporter.render.FluidIconRenderer
                     .renderFlat(target, size);
-            return image == null ? "" : storePng(assets, image, size);
+            if (image == null) {
+                io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.warn(
+                        "FICON|{}|renderFlat=null|still={}|flow={}",
+                        id, target.stillTexture, target.flowingTexture);
+                return "";
+            }
+            return storePng(assets, image, size);
         } catch (Throwable t) {
+            io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.warn(
+                    "FICON|exception|{}", t.toString());
             return "";
         }
     }
