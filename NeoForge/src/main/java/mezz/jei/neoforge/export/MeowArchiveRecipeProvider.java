@@ -694,6 +694,14 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                 java.nio.file.Files.write(dir.resolve(fileName), bytes);
                 rel = "guis/" + fileName;
             }
+            if (wroteOnce == 0) {
+                wroteOnce = 1;
+                io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.info(
+                        "WRITE|root={}|ns={}|rel={}",
+                        root == null ? "null" : root.toString(),
+                        io.github.zgxhzhr.meowarchive.exporter.recipe.api
+                                .RecipeExportApi.exportNamespace(), rel);
+            }
             assets.add(new io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeAsset(
                     key, type, width, height, "", rel));
             return key;
@@ -1378,6 +1386,8 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
     private static final java.util.Map<String, String> animByShape = new java.util.HashMap<>();
 
     /** 已经采过的图案键：同一图案键最多采一次，防止标识漂移导致无限重采。 */
+    private static int wroteOnce;
+
     private static final java.util.Set<String> animAttempted = new java.util.HashSet<>();
 
     /** 图案哈希 → 动图资产键（显式表，避免靠推断）。 */
