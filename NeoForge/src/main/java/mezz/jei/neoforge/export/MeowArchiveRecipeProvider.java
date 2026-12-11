@@ -820,6 +820,36 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
     private long animStart;
 
     @Override
+    public String scanPattern(Object entryObj,
+            io.github.zgxhzhr.meowarchive.exporter.recipe.AssetTable assets) {
+        try {
+            Entry entry = (Entry) entryObj;
+            IJeiRuntime rt = Internal.getJeiRuntime();
+            var opt = rt.getRecipeManager().createRecipeLayoutDrawable(
+                    (IRecipeCategory) entry.category(), entry.recipe(),
+                    rt.getJeiHelpers().getFocusFactory().getEmptyFocusGroup());
+            if (opt.isEmpty()) {
+                return null;
+            }
+            var layout = (IRecipeLayoutDrawable<?>) opt.get();
+            RecipeExportRenderer.Rendered rendered =
+                    RecipeExportRenderer.render(layout, true, true, 20);
+            return storeImage(assets, rendered.image());
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    @Override
+    public String categoryIdOf(Object entryObj) {
+        try {
+            return ((Entry) entryObj).category().getRecipeType().getUid().toString();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    @Override
     public double captureFraction() {
         if (animEntry == null || animStart == 0L) {
             return 0.0;
