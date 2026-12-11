@@ -767,6 +767,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                     }
                 }
             }
+            dumpDebugPair(bgKey);
             io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.info(
                     "BGDEC|{}|anim={}|frames={}|maxDiffFirst={}",
                     bgKey, animKey == null || animKey.isBlank() ? "none" : animKey, frames,
@@ -866,6 +867,72 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                 frames.get(0).getWidth(), frames.get(0).getHeight(),
                 java.util.Base64.getEncoder().encodeToString(gif)));
         return key;
+    }
+
+    /** 统计每个像素在本次观察中"变化"的次数：反复变化的才是动画，噪声是随机的。 */
+    private void accumulateChanges(java.awt.image.BufferedImage a,
+            java.awt.image.BufferedImage b) {
+        if (a == null || b == null || a.getWidth() != b.getWidth()
+                || a.getHeight() != b.getHeight()) {
+            return;
+        }
+        int w = a.getWidth();
+        int h = a.getHeight();
+        if (animChangeCounts == null || animChangeCounts.length != w * h) {
+            animChangeCounts = new int[w * h];
+        }
+        int[] pa = a.getRGB(0, 0, w, h, null, 0, w);
+        int[] pb = b.getRGB(0, 0, w, h, null, 0, w);
+        for (int i = 0; i < pa.length; i++) {
+            int x = pa[i];
+            int y = pb[i];
+            if (x == y) {
+                continue;
+            }
+            int da = Math.abs(((x >> 24) & 0xFF) - ((y >> 24) & 0xFF));
+            int dr = Math.abs(((x >> 16) & 0xFF) - ((y >> 16) & 0xFF));
+            int dg = Math.abs(((x >> 8) & 0xFF) - ((y >> 8) & 0xFF));
+            int db = Math.abs((x & 0xFF) - (y & 0xFF));
+            if (da > 2 || dr > 2 || dg > 2 || db > 2) {
+                animChangeCounts[i]++;
+            }
+        }
+    }
+
+    /** 是否有像素反复变化（同一位置变化 >=3 次），这是动画而非噪声。 */
+    private boolean hasRepeatedChange() {
+        if (animChangeCounts == null) {
+            return false;
+        }
+        for (int c : animChangeCounts) {
+            if (c >= 3) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 把首帧/末帧写到 debug 目录，便于离线判断"变化是噪声还是动画"。 */
+    private void dumpDebugPair(String bgKey) {
+        try {
+            if (animLastImage == null || animFirstImage == null || bgKey == null) {
+                return;
+            }
+            java.nio.file.Path root = io.github.zgxhzhr.meowarchive.exporter.recipe.api
+                    .RecipeExportApi.outputRoot();
+            if (root == null) {
+                return;
+            }
+            java.nio.file.Path dir = root.resolve("debug");
+            java.nio.file.Files.createDirectories(dir);
+            String name = bgKey.replaceAll("[^A-Za-z0-9_-]", "_");
+            javax.imageio.ImageIO.write(animFirstImage, "png",
+                    dir.resolve(name + "_first.png").toFile());
+            javax.imageio.ImageIO.write(animLastImage, "png",
+                    dir.resolve(name + "_last.png").toFile());
+        } catch (Throwable ignored) {
+            // 诊断失败不影响导出
+        }
     }
 
     /** 是否存在"成块"的真实变化：2x2 内 4 个像素都超过容差才算。噪声凑不出来。 */
@@ -1006,6 +1073,8 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
     private double animMaxDiffFromFirst;
     /** 观察期内是否出现过成块的真实变化。 */
     private boolean animCoherentChange;
+    /** 每个像素的变化次数。 */
+    private int[] animChangeCounts;
     private int animWidth;
     private int animHeight;
     private long animLastSample;
@@ -1165,6 +1234,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             animFirstImage = null;
             animMaxDiffFromFirst = 0.0;
             animCoherentChange = false;
+            animChangeCounts = null;
             byte[] firstPng = toPng(first.image());
             animFramePng.add(firstPng);
             animFirstImage = first.image();
@@ -1230,16 +1300,19 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             if (!animCoherentChange && hasCoherentChange(animFirstImage, next.image())) {
                 animCoherentChange = true;
             }
+            accumulateChanges(prevImage, next.image());
             // 是否"值得存一帧"由成块变化决定：渐进式动画每帧只变一点点，
             // 用比例阈值会永远存不下帧，最后被当成静态
             boolean frameWorthSaving = prevImage == null
-                    || hasCoherentChange(prevImage, next.image());
+                    || hasCoherentChange(prevImage, next.image())
+                    || hasRepeatedChange();
             String sig = frameWorthSaving ? coarseSig(next.image())
                     : (animSigs.isEmpty() ? "" : animSigs.get(animSigs.size() - 1));
             animSeenSigs.add(sig);
             animSamples++;
             // 静态判定：至少观察 1 秒，且相对首帧的变化始终很小 → 静态
-            if (elapsedMs >= 2000 && animSamples >= 10 && !animCoherentChange) {
+            if (elapsedMs >= 2000 && animSamples >= 10 && !animCoherentChange
+                    && !hasRepeatedChange()) {
                 finishFrames(collector);
                 return true;
             }
