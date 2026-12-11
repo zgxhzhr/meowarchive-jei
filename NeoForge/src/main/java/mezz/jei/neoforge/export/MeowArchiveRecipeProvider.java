@@ -1145,8 +1145,13 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
 
             if (fastJeiClock) {
                 // JEI 官方动画（IDrawableAnimated）走 TickTimer，可被拨快：
-                // 每次采样推进 1 秒，60 帧就覆盖一分钟动画，不必真的等
+                // 每次采样推进 1 秒，让一个周期在几十帧内走完
                 mezz.jei.common.export.ExportClock.advance(1000L);
+                // 快进时相位跳步，"回到首帧"很难精确命中，直接按帧数封顶
+                if (animFramePng != null && animFramePng.size() >= 120) {
+                    finishFrames(collector);
+                    return true;
+                }
             }
             RecipeExportRenderer.Rendered next = RecipeExportRenderer.render(animLayout, true, true, 1);
             byte[] png = toPng(next.image());
