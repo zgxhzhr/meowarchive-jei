@@ -720,6 +720,10 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             // 图案键本身就是稳定标识，采集完直接登记，不需要再渲染比对像素
             if (animKey != null && !animKey.isBlank()) {
                 animFor.add(cacheKey);
+                categoryAnimated.put(entry.category().getRecipeType().getUid().toString(), true);
+            } else {
+                // 只有 1 帧：该类别按静态处理，后续图案不再等待超时
+                categoryAnimated.put(entry.category().getRecipeType().getUid().toString(), false);
             }
         } catch (Throwable ignored) {
             // 单类别失败不影响整体
@@ -917,6 +921,10 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                 String probeAKey = storeImage(collector.assets(), probeA.image());
                 if (animFor.contains(cacheKey) || !animAttempted.add(cacheKey)) {
                     return true;   // 该图案已采过或已尝试过，跳过，避免无限重采
+                }
+                String catId = entry.category().getRecipeType().getUid().toString();
+                if (Boolean.FALSE.equals(categoryAnimated.get(catId))) {
+                    return true;   // 该类别已证明是静态，其余图案直接跳过采集
                 }
                 // 未采过：不在这里手动初始化（会漏掉首帧/签名/宽高），
                 // 直接落到下面的标准采集流程
@@ -1178,6 +1186,9 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
     private static final java.util.Map<String, CachedBg> BG_CACHE = new java.util.HashMap<>();
     /** 已挂过动图的布局键，保证每个布局只有一个配方带 GIF。 */
     private static final java.util.Set<String> animAttached = new java.util.HashSet<>();
+    /** 类别是否已判定为静态：静态类别的其余图案不必再等超时。 */
+    private static final java.util.Map<String, Boolean> categoryAnimated = new java.util.HashMap<>();
+
     /** 已经采过的图案键：同一图案键最多采一次，防止标识漂移导致无限重采。 */
     private static final java.util.Set<String> animAttempted = new java.util.HashSet<>();
 
@@ -1195,6 +1206,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         animFor.clear();
         animOfPattern.clear();
         animAttempted.clear();
+        categoryAnimated.clear();
         bgCacheHits = 0;
     }
 
