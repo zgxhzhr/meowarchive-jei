@@ -743,26 +743,28 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                 }
                 if (list.size() >= 2) {
                     // 合并相邻相同帧，丢弃重复画面
-                    java.util.List<java.awt.image.BufferedImage> merged = new java.util.ArrayList<>();
+                    java.util.List<byte[]> merged = new java.util.ArrayList<>();
                     java.util.List<Integer> delays = new java.util.ArrayList<>();
-                    for (var f : list) {
-                        if (!merged.isEmpty()
-                                && diffPixels(merged.get(merged.size() - 1), f) == 0) {
+                    byte[] prevPng = null;
+                    for (byte[] png : animFramePng) {
+                        // 字节级去重：不解码，内存只留 PNG
+                        if (prevPng != null && java.util.Arrays.equals(prevPng, png)) {
                             int last = delays.size() - 1;
                             delays.set(last, delays.get(last) + FRAME_DELAY_MS);
                         } else {
-                            merged.add(f);
+                            merged.add(png);
                             delays.add(FRAME_DELAY_MS);
                         }
+                        prevPng = png;
                     }
                     byte[] gif = merged.size() >= 2
                             ? io.github.zgxhzhr.meowarchive.exporter.recipe.GifEncoder
-                                    .encode(merged, delays)
+                                    .encodeFromPngs(merged, delays)
                             : null;
                     if (gif != null && gif.length > 0) {
                         animKey = storeBigBytes(collector.assets(), gif, "gif",
                                 io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeAsset.TYPE_BACKGROUND,
-                                merged.get(0).getWidth(), merged.get(0).getHeight());
+                                animWidth, animHeight);
                         frames = list.size();
                     }
                 }
@@ -1300,7 +1302,8 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             animSamples++;
             // 静态判定：至少观察 1 秒，且相对首帧的变化始终很小 → 静态
             // 判据：8 秒内相对首帧从没出现过"超过容差"的像素差异 → 才算静态
-            if (elapsedMs >= 8000 && animSamples >= 30 && animMaxDiffFromFirst <= 0.0) {
+            // 实测：静态抖动约 0.3%，真动画 ≥3%；阈值取 1% 可稳定区分
+            if (elapsedMs >= 3000 && animSamples >= 12 && animMaxDiffFromFirst < 0.01) {
                 finishFrames(collector);
                 return true;
             }
@@ -1404,21 +1407,24 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                     }
                 }
                 // 合并相邻相同帧：丢弃重复画面，把时长累加到前一帧
-                java.util.List<java.awt.image.BufferedImage> merged = new java.util.ArrayList<>();
-                java.util.List<Integer> delays = new java.util.ArrayList<>();
-                for (var f : outFrames) {
-                    if (!merged.isEmpty() && diffPixels(merged.get(merged.size() - 1), f) == 0) {
-                        int last = delays.size() - 1;
-                        delays.set(last, delays.get(last) + FRAME_DELAY_MS);
-                    } else {
-                        merged.add(f);
-                        delays.add(FRAME_DELAY_MS);
+                java.util.List<byte[]> merged = new java.util.ArrayList<>();
+                    java.util.List<Integer> delays = new java.util.ArrayList<>();
+                    byte[] prevPng = null;
+                    for (byte[] png : animFramePng) {
+                        // 字节级去重：不解码，内存只留 PNG
+                        if (prevPng != null && java.util.Arrays.equals(prevPng, png)) {
+                            int last = delays.size() - 1;
+                            delays.set(last, delays.get(last) + FRAME_DELAY_MS);
+                        } else {
+                            merged.add(png);
+                            delays.add(FRAME_DELAY_MS);
+                        }
+                        prevPng = png;
                     }
-                }
-                byte[] gif = merged.size() >= 2
-                        ? io.github.zgxhzhr.meowarchive.exporter.recipe.GifEncoder
-                                .encode(merged, delays)
-                        : null;
+                    byte[] gif = merged.size() >= 2
+                            ? io.github.zgxhzhr.meowarchive.exporter.recipe.GifEncoder
+                                    .encodeFromPngs(merged, delays)
+                            : null;
                 if (gif == null) {
                     io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.warn(
                             "动图编码返回 null: {} 帧", animFramePng.size());
