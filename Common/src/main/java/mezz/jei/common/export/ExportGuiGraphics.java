@@ -22,6 +22,32 @@ import net.minecraft.util.FormattedCharSequence;
  */
 public class ExportGuiGraphics extends GuiGraphics {
 
+    /** 本帧的绘制指纹：记录所有 blit 调用的参数，用于判断画面是否真的在变。 */
+    private static final StringBuilder FINGERPRINT = new StringBuilder();
+
+    public static void resetFingerprint() {
+        FINGERPRINT.setLength(0);
+    }
+
+    public static String fingerprint() {
+        return FINGERPRINT.toString();
+    }
+
+    private static void noteBlit(Object sprite, int x, int y, int u, int v, int w, int h) {
+        FINGERPRINT.append(System.identityHashCode(sprite)).append(':')
+                .append(x).append(',').append(y).append(',')
+                .append(u).append(',').append(v).append(',')
+                .append(w).append('x').append(h).append(';');
+    }
+
+    @Override
+    public void blit(int x, int y, int blitOffset, int width, int height,
+            net.minecraft.client.renderer.texture.TextureAtlasSprite sprite) {
+        noteBlit(sprite, x, y, 0, 0, width, height);
+        super.blit(x, y, blitOffset, width, height, sprite);
+    }
+
+
     public ExportGuiGraphics(Minecraft minecraft, MultiBufferSource.BufferSource buffers) {
         super(minecraft, buffers);
     }
