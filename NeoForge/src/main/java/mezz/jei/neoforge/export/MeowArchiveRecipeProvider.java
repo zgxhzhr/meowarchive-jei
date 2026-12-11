@@ -867,6 +867,41 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         return key;
     }
 
+    /** 是否存在"成块"的真实变化：2x2 内 4 个像素都超过容差才算。噪声凑不出来。 */
+    private static boolean hasCoherentChange(java.awt.image.BufferedImage a,
+            java.awt.image.BufferedImage b) {
+        if (a == null || b == null || a.getWidth() != b.getWidth()
+                || a.getHeight() != b.getHeight()) {
+            return true;
+        }
+        int w = a.getWidth();
+        int h = a.getHeight();
+        boolean[] mask = new boolean[w * h];
+        int[] pa = a.getRGB(0, 0, w, h, null, 0, w);
+        int[] pb = b.getRGB(0, 0, w, h, null, 0, w);
+        for (int i = 0; i < pa.length; i++) {
+            int x = pa[i];
+            int y = pb[i];
+            if (x == y) {
+                continue;
+            }
+            int da = Math.abs(((x >> 24) & 0xFF) - ((y >> 24) & 0xFF));
+            int dr = Math.abs(((x >> 16) & 0xFF) - ((y >> 16) & 0xFF));
+            int dg = Math.abs(((x >> 8) & 0xFF) - ((y >> 8) & 0xFF));
+            int db = Math.abs((x & 0xFF) - (y & 0xFF));
+            mask[i] = (da > 8 || dr > 8 || dg > 8 || db > 8);
+        }
+        for (int y = 0; y < h - 1; y++) {
+            for (int x = 0; x < w - 1; x++) {
+                int i = y * w + x;
+                if (mask[i] && mask[i + 1] && mask[i + w] && mask[i + w + 1]) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /** 像素哈希：同样的画面永远得到同一个键，不受 PNG 压缩差异影响。 */
     private static String pixelHash(java.awt.image.BufferedImage image) {
         try {
@@ -968,6 +1003,8 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
     /** 首帧图像与"相对首帧的最大变化占比"，慢动画也能被识别。 */
     private java.awt.image.BufferedImage animFirstImage;
     private double animMaxDiffFromFirst;
+    /** 观察期内是否出现过成块的真实变化。 */
+    private boolean animCoherentChange;
     private int animWidth;
     private int animHeight;
     private long animLastSample;
@@ -1124,6 +1161,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             animMaxDiffRatio = 0.0;
             animFirstImage = null;
             animMaxDiffFromFirst = 0.0;
+            animCoherentChange = false;
             byte[] firstPng = toPng(first.image());
             animFramePng.add(firstPng);
             animFirstImage = first.image();
@@ -1185,13 +1223,17 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                 animMaxDiffFromFirst = Math.max(animMaxDiffFromFirst,
                         vsFirst / (double) totalPx);
             }
+            // 有"成块"的真实变化才算动画；零散噪声不算
+            if (!animCoherentChange && hasCoherentChange(animFirstImage, next.image())) {
+                animCoherentChange = true;
+            }
             String sig = (prevImage != null && changed * 1000L <= totalPx)
                     ? (animSigs.isEmpty() ? "" : animSigs.get(animSigs.size() - 1))
                     : coarseSig(next.image());
             animSeenSigs.add(sig);
             animSamples++;
             // 静态判定：至少观察 1 秒，且相对首帧的变化始终很小 → 静态
-            if (elapsedMs >= 2000 && animSamples >= 10 && animMaxDiffFromFirst <= 0.0) {
+            if (elapsedMs >= 2000 && animSamples >= 10 && !animCoherentChange) {
                 finishFrames(collector);
                 return true;
             }
