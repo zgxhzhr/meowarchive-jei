@@ -333,6 +333,8 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                     input.amount = fluidAmt;
                     // 流体也要给图标，否则预览里是空格子
                     input.icon32 = index < icons.size() ? icons.get(index) : "";
+                    // 变体标识：数据组件 SNBT（药水即 potion_contents），null 时为空
+                    input.variant = fluidVariantOf(view);
                 }
                 if (stack.isPresent()) {
                     java.util.List<String> candidates = new java.util.ArrayList<>();
@@ -650,6 +652,25 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         } catch (Throwable t) {
             return new byte[0];
         }
+    }
+
+    /** 流体变体标识：取该槽位流体堆的数据组件 SNBT。 */
+    private static String fluidVariantOf(mezz.jei.api.gui.ingredient.IRecipeSlotView view) {
+        try {
+            for (var typed : view.getAllIngredientsList()) {
+                if (typed != null && typed.getIngredient()
+                        instanceof net.neoforged.neoforge.fluids.FluidStack fs
+                        && !fs.isEmpty()) {
+                    var patch = fs.getComponents();
+                    if (patch != null && !patch.isEmpty()) {
+                        return patch.toString();
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+            // 取不到就当无变体
+        }
+        return "";
     }
 
     /** 图案键：类别 + 尺寸 + 被填充的槽位序号。与像素无关，动画类也稳定。 */
