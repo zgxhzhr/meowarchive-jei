@@ -316,6 +316,9 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                     out.fluid = fluidId;
                     out.amount = fluidAmt;
                     out.name = fluidId;
+                    // 产出是流体时同样给图标与变体（药水等）
+                    out.icon32 = index < icons.size() ? icons.get(index) : "";
+                    out.variant = fluidVariantOf(view);
                 }
                 record.outputs.add(out);
             } else {
