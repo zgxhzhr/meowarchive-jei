@@ -884,6 +884,8 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
     private IRecipeLayoutDrawable<?> animLayout;
     private java.util.List<byte[]> animFramePng;
     private java.util.List<String> animSigs;
+    /** 本次采集出现过的粗签名，用于判断画面是否真有变化。 */
+    private final java.util.Set<String> animSeenSigs = new java.util.HashSet<>();
     private int animWidth;
     private int animHeight;
     private long animLastSample;
@@ -1022,8 +1024,10 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             animLayout = layout;
             animFramePng = new java.util.ArrayList<>();
             animSigs = new java.util.ArrayList<>();
+            animSeenSigs.clear();
             byte[] firstPng = toPng(first.image());
             animFramePng.add(firstPng);
+            animSeenSigs.add(coarseSig(first.image()));
             animSigs.add(coarseSig(first.image()));
             animWidth = first.image().getWidth();
             animHeight = first.image().getHeight();
@@ -1057,6 +1061,12 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             RecipeExportRenderer.Rendered next = RecipeExportRenderer.render(animLayout, true, true, 1);
             byte[] png = toPng(next.image());
             String sig = coarseSig(next.image());
+            animSeenSigs.add(sig);
+            // 2 秒后如果只出现过 1~2 种画面，就是静态图，立即结束，不再等 60 秒
+            if (elapsedMs >= 2000 && animSeenSigs.size() <= 2) {
+                finishFrames(collector);
+                return true;
+            }
             if (sig.equals(animSigs.get(animSigs.size() - 1))) {
                 // 状态没变：继续等到下一个 tick，或到 30 秒兜底
                 if (elapsedMs >= 60_000L) {
