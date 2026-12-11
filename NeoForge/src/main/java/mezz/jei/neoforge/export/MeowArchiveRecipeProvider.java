@@ -1073,6 +1073,8 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
     private double animMaxDiffFromFirst;
     /** 观察期内是否出现过成块的真实变化。 */
     private boolean animCoherentChange;
+    /** 上次存帧时"相对首帧的差异比例"，用于判断差异是否还在增长。 */
+    private double animSavedDiff;
     /** 每个像素的变化次数。 */
     private int[] animChangeCounts;
     private int animWidth;
@@ -1213,6 +1215,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             animMaxDiffFromFirst = 0.0;
             animCoherentChange = false;
             animChangeCounts = null;
+            animSavedDiff = 0.0;
             byte[] firstPng = toPng(first.image());
             animFramePng.add(firstPng);
             animFirstImage = first.image();
@@ -1281,7 +1284,13 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             accumulateChanges(prevImage, next.image());
             // 是否"值得存一帧"由成块变化决定：渐进式动画每帧只变一点点，
             // 用比例阈值会永远存不下帧，最后被当成静态
+            // 相对首帧的差异还在增长 → 说明画面在持续变化，存这一帧
+            boolean diffGrew = animMaxDiffFromFirst > animSavedDiff + 1e-5;
+            if (diffGrew) {
+                animSavedDiff = animMaxDiffFromFirst;
+            }
             boolean frameWorthSaving = prevImage == null
+                    || diffGrew
                     || hasCoherentChange(prevImage, next.image())
                     || hasRepeatedChange()
                     || hasCoherentChange(animFirstImage, next.image());
