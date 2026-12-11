@@ -1165,30 +1165,8 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             // 阶段 A 期间：先用静态渲染盘点图案（不采动画），采到新图案才开始采
             if (io.github.zgxhzhr.meowarchive.exporter.recipe.api.RecipeExportApi
                     .backgroundPhase()) {
-                // 先渲染一次静态底图：画面与已采过的相同就直接复用，不必再花时间采
-                RecipeExportRenderer.Rendered probeShape =
-                        RecipeExportRenderer.render(layout, true, true, 1);
-                // 形状键必须带类别：不同类别可能在同一相位下像素完全相同
-                String shapeKey = "shape:" + entry.category().getRecipeType().getUid()
-                        + "|" + pixelHash(probeShape.image());
-                io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.info(
-                        "PROBE|{}|{}|hit={}",
-                        entry.category().getRecipeType().getUid(), shapeKey,
-                        animByShape.containsKey(shapeKey));
-                String reuse = animByShape.get(shapeKey);
-                if (reuse != null && reuse.isEmpty()) {
-                    // 已确认这个画面是静态：直接用探针图，不再采集
-                    BG_CACHE.put(cacheKey, new CachedBg(
-                            storeImage(collector.assets(), probeShape.image()), "", 0, ""));
-                    animFor.add(cacheKey);
-                    return true;
-                }
-                if (reuse != null) {
-                    BG_CACHE.put(cacheKey, new CachedBg(
-                            storeImage(collector.assets(), probeShape.image()), reuse, 1, ""));
-                    animFor.add(cacheKey);
-                    return true;
-                }
+                // 不做像素级复用：不同类别/不同配方的底图可能像素相同但动画不同，
+                // 复用会导致"该动的一直是静态图"。只按图案键去重。
                 // 用图案键判定（像素哈希会随动画相位漂移，不能作为标识）
                 // 只按单个图案判定，不做类别级短路：
                 // 同类别里可能同时存在静态图案和动画图案，整类跳过会漏掉动画
