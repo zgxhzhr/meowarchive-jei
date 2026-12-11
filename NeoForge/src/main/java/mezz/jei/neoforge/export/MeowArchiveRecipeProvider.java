@@ -1321,8 +1321,8 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             animFramePng.add(png);
             animSigs.add(sig);
 
-            // 回到首帧 = 完整周期
-            if (animSigs.get(0).equals(sig)) {
+            // 回到首帧 = 完整周期（至少 20 帧才认，避免前几帧巧合相同就收尾）
+            if (animFramePng.size() >= 20 && animSigs.get(0).equals(sig)) {
                 finishFrames(collector);
                 return true;
             }
