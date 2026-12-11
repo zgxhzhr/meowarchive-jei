@@ -945,6 +945,18 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             // 阶段 A 期间：先用静态渲染盘点图案（不采动画），采到新图案才开始采
             if (io.github.zgxhzhr.meowarchive.exporter.recipe.api.RecipeExportApi
                     .backgroundPhase()) {
+                // 先渲染一次静态底图：画面与已采过的相同就直接复用，不必再花时间采
+                RecipeExportRenderer.Rendered probeShape =
+                        RecipeExportRenderer.render(layout, true, true, 20);
+                String shapeKey = "shape:" + io.github.zgxhzhr.meowarchive.exporter.recipe
+                        .Hashes.sha256Hex(toPng(probeShape.image())).substring(0, 16);
+                String reuse = animByShape.get(shapeKey);
+                if (reuse != null) {
+                    BG_CACHE.put(cacheKey, new CachedBg(
+                            storeImage(collector.assets(), probeShape.image()), reuse, 1, ""));
+                    animFor.add(cacheKey);
+                    return true;
+                }
                 // 用图案键判定（像素哈希会随动画相位漂移，不能作为标识）
                 boolean skip = animFor.contains(cacheKey) || !animAttempted.add(cacheKey)
                         || Boolean.FALSE.equals(
@@ -1214,6 +1226,9 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
     /** 类别是否已判定为静态：静态类别的其余图案不必再等超时。 */
     private static final java.util.Map<String, Boolean> categoryAnimated = new java.util.HashMap<>();
 
+    /** 静态底图哈希 → 已采好的动图键：画面相同就复用，避免重复采集。 */
+    private static final java.util.Map<String, String> animByShape = new java.util.HashMap<>();
+
     /** 已经采过的图案键：同一图案键最多采一次，防止标识漂移导致无限重采。 */
     private static final java.util.Set<String> animAttempted = new java.util.HashSet<>();
 
@@ -1231,6 +1246,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         animFor.clear();
         animOfPattern.clear();
         animAttempted.clear();
+        animByShape.clear();
         categoryAnimated.clear();
         bgCacheHits = 0;
     }
