@@ -667,6 +667,33 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         }
     }
 
+    /** 大图（底图 PNG/GIF）直接落盘，资产表只留路径，避免长时间导出把堆吃满。 */
+    private static String storeBigBytes(
+            io.github.zgxhzhr.meowarchive.exporter.recipe.AssetTable assets, byte[] bytes,
+            String ext, String type, int width, int height) {
+        try {
+            String key = "bg:" + io.github.zgxhzhr.meowarchive.exporter.recipe.Hashes
+                    .sha256Hex(bytes).substring(0, 16);
+            java.nio.file.Path root = io.github.zgxhzhr.meowarchive.exporter.recipe.api
+                    .RecipeExportApi.outputRoot();
+            String rel = "";
+            if (root != null) {
+                String ns = io.github.zgxhzhr.meowarchive.exporter.recipe.api
+                        .RecipeExportApi.exportNamespace();
+                java.nio.file.Path dir = root.resolve(ns == null ? "" : ns).resolve("guis");
+                java.nio.file.Files.createDirectories(dir);
+                String fileName = key.replaceAll("[^A-Za-z0-9_-]", "_") + "." + ext;
+                java.nio.file.Files.write(dir.resolve(fileName), bytes);
+                rel = "guis/" + fileName;
+            }
+            assets.add(new io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeAsset(
+                    key, type, width, height, "", rel));
+            return key;
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
     /** 阶段 A：只把底图（首帧 PNG + 动图 GIF）写进资产与缓存，不产出记录。 */
     private void storeBackgroundOnly(
             io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeCollector collector, Entry entry) {
@@ -1088,17 +1115,14 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                             "动图编码返回 null: {} 帧", animFramePng.size());
                 }
                 if (gif != null) {
-                    String animKey = "anim:"
-                            + io.github.zgxhzhr.meowarchive.exporter.recipe.Hashes
-                                    .sha256Hex(gif).substring(0, 16);
-                    collector.assets().add(
-                            new io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeAsset(
-                                    animKey,
-                                    io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeAsset.TYPE_BACKGROUND,
-                                    animWidth, animHeight,
-                                    java.util.Base64.getEncoder().encodeToString(gif)));
-                    record.backgroundAnim = animKey;
-                    record.backgroundFrames = outFrames.size();
+                    // GIF 直接落盘，资产表只留路径
+                    String animKey = storeBigBytes(collector.assets(), gif, "gif",
+                            io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeAsset.TYPE_BACKGROUND,
+                            animWidth, animHeight);
+                    if (animKey != null && !animKey.isBlank()) {
+                        record.backgroundAnim = animKey;
+                        record.backgroundFrames = outFrames.size();
+                    }
                 }
             }
             if (false && animCacheKey != null && record.background != null) {
@@ -1463,13 +1487,9 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
             javax.imageio.ImageIO.write(image, "png", out);
             byte[] png = out.toByteArray();
-            String key = "bg:" + io.github.zgxhzhr.meowarchive.exporter.recipe.Hashes
-                    .sha256Hex(png).substring(0, 16);
-            assets.add(new io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeAsset(
-                    key, io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeAsset.TYPE_BACKGROUND,
-                    image.getWidth(), image.getHeight(),
-                    java.util.Base64.getEncoder().encodeToString(png)));
-            return key;
+            return storeBigBytes(assets, png, "png",
+                    io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeAsset.TYPE_BACKGROUND,
+                    image.getWidth(), image.getHeight());
         } catch (Throwable t) {
             return "";
         }
