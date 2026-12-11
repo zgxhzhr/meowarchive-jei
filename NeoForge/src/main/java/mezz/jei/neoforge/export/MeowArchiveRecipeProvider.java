@@ -767,6 +767,10 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                     }
                 }
             }
+            io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.info(
+                    "BGDEC|{}|anim={}|frames={}|maxDiffFirst={}",
+                    bgKey, animKey == null || animKey.isBlank() ? "none" : animKey, frames,
+                    String.format("%.5f", animMaxDiffFromFirst));
             BG_CACHE.put(cacheKey, new CachedBg(bgKey, animKey, frames, ""));
             // 图案键本身就是稳定标识，采集完直接登记，不需要再渲染比对像素
             if (animKey != null && !animKey.isBlank()) {
