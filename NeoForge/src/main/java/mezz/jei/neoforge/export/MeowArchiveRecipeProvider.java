@@ -724,14 +724,11 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             String bgKey = "";
             if (first != null) {
                 byte[] png = io.github.zgxhzhr.meowarchive.exporter.render.ImageUtil.png(first);
-                bgKey = "bg:" + io.github.zgxhzhr.meowarchive.exporter.recipe.Hashes
-                        .sha256Hex(png).substring(0, 16);
-                collector.assets().add(
-                        new io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeAsset(
-                                bgKey,
-                                io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeAsset.TYPE_BACKGROUND,
-                                first.getWidth(), first.getHeight(),
-                                java.util.Base64.getEncoder().encodeToString(png)));
+                // 立即落盘，资产表只留路径
+                bgKey = storeBigBytesWithKey(collector.assets(), "bg:" + pixelHash(first),
+                        png, "png",
+                        io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeAsset.TYPE_BACKGROUND,
+                        first.getWidth(), first.getHeight());
             }
             String animKey = "";
             int frames = 0;
@@ -745,17 +742,27 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                     }
                 }
                 if (list.size() >= 2) {
-                    byte[] gif = io.github.zgxhzhr.meowarchive.exporter.render.ImageUtil.gif(
-                            list, java.util.Collections.nCopies(list.size(), 50));
+                    // 合并相邻相同帧，丢弃重复画面
+                    java.util.List<java.awt.image.BufferedImage> merged = new java.util.ArrayList<>();
+                    java.util.List<Integer> delays = new java.util.ArrayList<>();
+                    for (var f : list) {
+                        if (!merged.isEmpty()
+                                && diffPixels(merged.get(merged.size() - 1), f) == 0) {
+                            int last = delays.size() - 1;
+                            delays.set(last, delays.get(last) + 50);
+                        } else {
+                            merged.add(f);
+                            delays.add(50);
+                        }
+                    }
+                    byte[] gif = merged.size() >= 2
+                            ? io.github.zgxhzhr.meowarchive.exporter.recipe.GifEncoder
+                                    .encode(merged, delays)
+                            : null;
                     if (gif != null && gif.length > 0) {
-                        animKey = "bg:" + io.github.zgxhzhr.meowarchive.exporter.recipe.Hashes
-                                .sha256Hex(gif).substring(0, 16);
-                        collector.assets().add(
-                                new io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeAsset(
-                                        animKey,
-                                        io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeAsset.TYPE_BACKGROUND,
-                                        list.get(0).getWidth(), list.get(0).getHeight(),
-                                        java.util.Base64.getEncoder().encodeToString(gif)));
+                        animKey = storeBigBytes(collector.assets(), gif, "gif",
+                                io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeAsset.TYPE_BACKGROUND,
+                                merged.get(0).getWidth(), merged.get(0).getHeight());
                         frames = list.size();
                     }
                 }
