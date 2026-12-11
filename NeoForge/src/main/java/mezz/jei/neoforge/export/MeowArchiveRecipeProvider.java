@@ -892,7 +892,17 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         int[] pb = b.getRGB(0, 0, w, h, null, 0, w);
         int diff = 0;
         for (int i = 0; i < pa.length; i++) {
-            if (pa[i] != pb[i]) {
+            int x = pa[i];
+            int y = pb[i];
+            if (x == y) {
+                continue;
+            }
+            // 容差比较：抗锯齿/透明边缘常差 1~2 个色阶，不算真变化
+            int da = Math.abs(((x >> 24) & 0xFF) - ((y >> 24) & 0xFF));
+            int dr = Math.abs(((x >> 16) & 0xFF) - ((y >> 16) & 0xFF));
+            int dg = Math.abs(((x >> 8) & 0xFF) - ((y >> 8) & 0xFF));
+            int db = Math.abs((x & 0xFF) - (y & 0xFF));
+            if (da > 8 || dr > 8 || dg > 8 || db > 8) {
                 diff++;
             }
         }
