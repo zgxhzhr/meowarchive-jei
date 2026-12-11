@@ -1145,7 +1145,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             long now = System.nanoTime();
             long elapsedMs = (now - animStart) / 1_000_000L;
             // 快进时钟下每帧代表 1 秒，真实等待不必超过 8 秒
-            long capMs = fastJeiClock ? 8000L : 60_000L;
+            long capMs = fastJeiClock ? 8000L : 30_000L;
             if (now - animLastSample < 45_000_000L) {
                 if (elapsedMs >= capMs) {
                     finishFrames(collector);
