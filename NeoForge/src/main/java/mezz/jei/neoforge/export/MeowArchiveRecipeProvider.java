@@ -827,6 +827,12 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                     .getKey(fs.getFluid());
             var target = io.github.zgxhzhr.meowarchive.exporter.core.Target
                     .fluid(id, fs.getFluid());
+            // 填真实贴图：Target.fluid 只建对象，不填 still/flow，否则 renderFlat 无图可画
+            var ext = net.neoforged.neoforge.client.extensions.common
+                    .IClientFluidTypeExtensions.of(fs.getFluid());
+            target.stillTexture = ext.getStillTexture(fs);
+            target.flowingTexture = ext.getFlowingTexture(fs);
+            target.fluidColor = ext.getTintColor(fs);
             var image = io.github.zgxhzhr.meowarchive.exporter.render.FluidIconRenderer
                     .renderFlat(target, size);
             if (image == null) {
