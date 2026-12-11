@@ -1283,14 +1283,15 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             // 用比例阈值会永远存不下帧，最后被当成静态
             boolean frameWorthSaving = prevImage == null
                     || hasCoherentChange(prevImage, next.image())
-                    || hasRepeatedChange();
+                    || hasRepeatedChange()
+                    || hasCoherentChange(animFirstImage, next.image());
             String sig = frameWorthSaving ? coarseSig(next.image())
                     : (animSigs.isEmpty() ? "" : animSigs.get(animSigs.size() - 1));
             animSeenSigs.add(sig);
             animSamples++;
             // 静态判定：至少观察 1 秒，且相对首帧的变化始终很小 → 静态
-            if (elapsedMs >= 6000 && animSamples >= 30 && !animCoherentChange
-                    && !hasRepeatedChange()) {
+            // 判据：8 秒内相对首帧从没出现过"超过容差"的像素差异 → 才算静态
+            if (elapsedMs >= 8000 && animSamples >= 30 && animMaxDiffFromFirst <= 0.0) {
                 finishFrames(collector);
                 return true;
             }
