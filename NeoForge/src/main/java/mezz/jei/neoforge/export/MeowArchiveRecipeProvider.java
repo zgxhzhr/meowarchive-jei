@@ -1230,9 +1230,12 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             if (!animCoherentChange && hasCoherentChange(animFirstImage, next.image())) {
                 animCoherentChange = true;
             }
-            String sig = (prevImage != null && changed * 1000L <= totalPx)
-                    ? (animSigs.isEmpty() ? "" : animSigs.get(animSigs.size() - 1))
-                    : coarseSig(next.image());
+            // 是否"值得存一帧"由成块变化决定：渐进式动画每帧只变一点点，
+            // 用比例阈值会永远存不下帧，最后被当成静态
+            boolean frameWorthSaving = prevImage == null
+                    || hasCoherentChange(prevImage, next.image());
+            String sig = frameWorthSaving ? coarseSig(next.image())
+                    : (animSigs.isEmpty() ? "" : animSigs.get(animSigs.size() - 1));
             animSeenSigs.add(sig);
             animSamples++;
             // 静态判定：至少观察 1 秒，且相对首帧的变化始终很小 → 静态
