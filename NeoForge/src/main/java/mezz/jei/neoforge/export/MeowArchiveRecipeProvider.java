@@ -200,9 +200,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         int warmup = 20;
         boolean guiOnly = io.github.zgxhzhr.meowarchive.exporter.recipe.api.RecipeExportApi
                 .guisOnly();
-        String cacheKey = category.getRecipeType().getUid() + "|"
-                + layout.getRect().getWidth() + "x" + layout.getRect().getHeight()
-                + "|" + slotSignature(layout);
+        String cacheKey = patternKey(category.getRecipeType().getUid().toString(), layout);
         // 查类别/布局级缓存：阶段 A 已采过底图（含动图）就直接复用
         CachedBg cachedEntry = guiOnlyMode() ? null : BG_CACHE.get(cacheKey);
         CachedBg cached = cachedEntry;
@@ -219,7 +217,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         // 动图由该布局的第一条配方采得，它的格子高亮与那条配方绑定：
         // 只挂给该布局的第一条配方，其余配方用各自的静态底图，避免错位
         if (cached != null && cached.anim != null && !cached.anim.isBlank()
-                && animAttached.add(bgKey)) {
+                && animAttached.add(cacheKey)) {
             record.backgroundAnim = cached.anim;
             record.backgroundFrames = cached.frames;
             bgCacheHits++;
@@ -627,6 +625,27 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         }
     }
 
+    /** 图案键：类别 + 尺寸 + 被填充的槽位序号。与像素无关，动画类也稳定。 */
+    private static String patternKey(String uid, IRecipeLayoutDrawable<?> layout) {
+        StringBuilder sb = new StringBuilder(uid).append('|')
+                .append(layout.getRect().getWidth()).append('x')
+                .append(layout.getRect().getHeight()).append('|');
+        int index = 0;
+        try {
+            for (var view : layout.getRecipeSlotsView().getSlotViews()) {
+                // 只看显示中的物品：流体槽可能为空，但图案差异仍由物品槽体现
+                boolean filled = !view.getDisplayedItemStack().isEmpty();
+                if (filled) {
+                    sb.append(index).append(',');
+                }
+                index++;
+            }
+        } catch (Throwable ignored) {
+            // 取不到就退回只看尺寸
+        }
+        return sb.toString();
+    }
+
     /** 槽位布局指纹：同类别不同配方的格子排布可能不同，缓存必须按它区分。 */
     private static String slotSignature(IRecipeLayoutDrawable<?> layout) {
         try {
@@ -654,9 +673,8 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             if (animFramePng == null || animFramePng.isEmpty()) {
                 return;
             }
-            String cacheKey = entry.category().getRecipeType().getUid() + "|"
-                    + animLayout.getRect().getWidth() + "x" + animLayout.getRect().getHeight()
-                    + "|" + slotSignature(animLayout);
+            String cacheKey = patternKey(entry.category().getRecipeType().getUid().toString(),
+                    animLayout);
             java.awt.image.BufferedImage first = javax.imageio.ImageIO.read(
                     new java.io.ByteArrayInputStream(animFramePng.get(0)));
             String bgKey = "";
@@ -699,15 +717,9 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                 }
             }
             BG_CACHE.put(cacheKey, new CachedBg(bgKey, animKey, frames, ""));
-            // 阶段 A 只写缓存不产出记录，这里必须同步登记；
-            // 登记用的哈希必须与阶段 B 的探测（warmup=20）一致，否则永远判不中
+            // 图案键本身就是稳定标识，采集完直接登记，不需要再渲染比对像素
             if (animKey != null && !animKey.isBlank()) {
-                animFor.add(bgKey);
-                RecipeExportRenderer.Rendered settled =
-                        RecipeExportRenderer.render(animLayout, true, true, 20);
-                String settledKey = storeImage(collector.assets(), settled.image());
-                animFor.add(settledKey);
-                animOfPattern.put(settledKey, animKey);
+                animFor.add(cacheKey);
             }
         } catch (Throwable ignored) {
             // 单类别失败不影响整体
@@ -831,10 +843,8 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             if (opt.isEmpty()) {
                 return null;
             }
-            var layout = (IRecipeLayoutDrawable<?>) opt.get();
-            RecipeExportRenderer.Rendered rendered =
-                    RecipeExportRenderer.render(layout, true, true, 20);
-            return storeImage(assets, rendered.image());
+            return patternKey(entry.category().getRecipeType().getUid().toString(),
+                    (IRecipeLayoutDrawable<?>) opt.get());
         } catch (Throwable t) {
             return null;
         }
@@ -899,16 +909,14 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                 return true;
             }
             IRecipeLayoutDrawable<?> layout = (IRecipeLayoutDrawable<?>) opt.get();
-            String cacheKey = entry.category().getRecipeType().getUid() + "|"
-                    + layout.getRect().getWidth() + "x" + layout.getRect().getHeight()
-                    + "|" + slotSignature(layout);
+            String cacheKey = patternKey(entry.category().getRecipeType().getUid().toString(), layout);
             // 阶段 A 期间：先用静态渲染盘点图案（不采动画），采到新图案才开始采
             if (io.github.zgxhzhr.meowarchive.exporter.recipe.api.RecipeExportApi
                     .backgroundPhase()) {
                 RecipeExportRenderer.Rendered probeA = RecipeExportRenderer.render(layout, true, true, 20);
                 String probeAKey = storeImage(collector.assets(), probeA.image());
-                if (animFor.contains(probeAKey)) {
-                    return true;   // 该图案已采过，跳过
+                if (animFor.contains(cacheKey) || !animAttempted.add(cacheKey)) {
+                    return true;   // 该图案已采过或已尝试过，跳过，避免无限重采
                 }
                 // 未采过：不在这里手动初始化（会漏掉首帧/签名/宽高），
                 // 直接落到下面的标准采集流程
@@ -1170,6 +1178,9 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
     private static final java.util.Map<String, CachedBg> BG_CACHE = new java.util.HashMap<>();
     /** 已挂过动图的布局键，保证每个布局只有一个配方带 GIF。 */
     private static final java.util.Set<String> animAttached = new java.util.HashSet<>();
+    /** 已经采过的图案键：同一图案键最多采一次，防止标识漂移导致无限重采。 */
+    private static final java.util.Set<String> animAttempted = new java.util.HashSet<>();
+
     /** 图案哈希 → 动图资产键（显式表，避免靠推断）。 */
     private static final java.util.Map<String, String> animOfPattern = new java.util.HashMap<>();
 
@@ -1183,6 +1194,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         animAttached.clear();
         animFor.clear();
         animOfPattern.clear();
+        animAttempted.clear();
         bgCacheHits = 0;
     }
 
