@@ -1204,7 +1204,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             animCacheKey = cacheKey;
             // 首帧与后续逐帧采样用相同的 warmup（1），
             // 否则首帧与其余帧相差若干帧的动画进度，会被误判成"画面在变"
-            RecipeExportRenderer.Rendered first = RecipeExportRenderer.render(layout, true, true, 1);
+            RecipeExportRenderer.Rendered first = RecipeExportRenderer.render(layout, true, true, 20);
             animEntry = entryObj;
             animLayout = layout;
             animFramePng = new java.util.ArrayList<>();
@@ -1264,7 +1264,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                     return true;
                 }
             }
-            RecipeExportRenderer.Rendered next = RecipeExportRenderer.render(animLayout, true, true, 1);
+            RecipeExportRenderer.Rendered next = RecipeExportRenderer.render(animLayout, true, true, 20);
             byte[] png = toPng(next.image());
             // 变化像素占比 < 0.1% 视为未变化（渲染抖动不影响判定）
             java.awt.image.BufferedImage prevImage = animLastImage;
