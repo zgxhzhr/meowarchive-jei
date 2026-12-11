@@ -758,7 +758,10 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                 animFor.add(cacheKey);
                 categoryAnimated.put(entry.category().getRecipeType().getUid().toString(), true);
             } else {
-                // 单条静态只影响这一张，不标记整个类别
+                // 登记为静态：后续同画面探针命中即可跳过采集
+                if (animFirstImage != null) {
+                    animByShape.put("shape:" + pixelHash(animFirstImage), "");
+                }
             }
         } catch (Throwable ignored) {
             // 单类别失败不影响整体
@@ -1035,6 +1038,13 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                         entry.category().getRecipeType().getUid(), shapeKey,
                         animByShape.containsKey(shapeKey));
                 String reuse = animByShape.get(shapeKey);
+                if (reuse != null && reuse.isEmpty()) {
+                    // 已确认这个画面是静态：直接用探针图，不再采集
+                    BG_CACHE.put(cacheKey, new CachedBg(
+                            storeImage(collector.assets(), probeShape.image()), "", 0, ""));
+                    animFor.add(cacheKey);
+                    return true;
+                }
                 if (reuse != null) {
                     BG_CACHE.put(cacheKey, new CachedBg(
                             storeImage(collector.assets(), probeShape.image()), reuse, 1, ""));
