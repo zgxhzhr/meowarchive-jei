@@ -1105,6 +1105,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             animSigs = new java.util.ArrayList<>();
             animSeenSigs.clear();
             animLastImage = null;
+            mezz.jei.common.export.ExportClock.reset();
             animMaxDiffRatio = 0.0;
             animFirstImage = null;
             animMaxDiffFromFirst = 0.0;
@@ -1142,6 +1143,11 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             }
             animLastSample = now;
 
+            if (fastJeiClock) {
+                // JEI 官方动画（IDrawableAnimated）走 TickTimer，可被拨快：
+                // 每次采样推进 1 秒，60 帧就覆盖一分钟动画，不必真的等
+                mezz.jei.common.export.ExportClock.advance(1000L);
+            }
             RecipeExportRenderer.Rendered next = RecipeExportRenderer.render(animLayout, true, true, 1);
             byte[] png = toPng(next.image());
             // 变化像素占比 < 0.1% 视为未变化（渲染抖动不影响判定）
@@ -1392,6 +1398,10 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
 
     /** 已经采过的图案键：同一图案键最多采一次，防止标识漂移导致无限重采。 */
     private static int wroteOnce;
+
+    /** -Dmeowarchive.fastJeiClock=true 时，按帧推进 JEI 动画时钟而不是等真实时间。 */
+    private static final boolean fastJeiClock =
+            Boolean.parseBoolean(System.getProperty("meowarchive.fastJeiClock", "false"));
 
     private static final java.util.Set<String> animAttempted = new java.util.HashSet<>();
 
