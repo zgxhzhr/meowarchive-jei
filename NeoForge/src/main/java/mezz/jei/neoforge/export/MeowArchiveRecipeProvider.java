@@ -938,6 +938,9 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
     private java.awt.image.BufferedImage animLastImage;
     /** 本次采集中相邻帧差异占比的最大值。 */
     private double animMaxDiffRatio;
+    /** 首帧图像与"相对首帧的最大变化占比"，慢动画也能被识别。 */
+    private java.awt.image.BufferedImage animFirstImage;
+    private double animMaxDiffFromFirst;
     private int animWidth;
     private int animHeight;
     private long animLastSample;
@@ -1078,8 +1081,11 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             animSeenSigs.clear();
             animLastImage = null;
             animMaxDiffRatio = 0.0;
+            animFirstImage = null;
+            animMaxDiffFromFirst = 0.0;
             byte[] firstPng = toPng(first.image());
             animFramePng.add(firstPng);
+            animFirstImage = first.image();
             animSeenSigs.add(coarseSig(first.image()));
             animSigs.add(coarseSig(first.image()));
             animWidth = first.image().getWidth();
@@ -1121,12 +1127,17 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             if (changed != Integer.MAX_VALUE) {
                 animMaxDiffRatio = Math.max(animMaxDiffRatio, changed / (double) totalPx);
             }
+            int vsFirst = diffPixels(animFirstImage, next.image());
+            if (vsFirst != Integer.MAX_VALUE) {
+                animMaxDiffFromFirst = Math.max(animMaxDiffFromFirst,
+                        vsFirst / (double) totalPx);
+            }
             String sig = (prevImage != null && changed * 1000L <= totalPx)
                     ? (animSigs.isEmpty() ? "" : animSigs.get(animSigs.size() - 1))
                     : coarseSig(next.image());
             animSeenSigs.add(sig);
-            // 早期探测：已经采样 3 次且差异占比一直很小 → 静态，立刻结束
-            if (animSamples >= 3 && animMaxDiffRatio < 0.001) {
+            // 静态判定：至少观察 1 秒，且相对首帧的变化始终很小 → 静态
+            if (elapsedMs >= 1000 && animSamples >= 6 && animMaxDiffFromFirst < 0.002) {
                 finishFrames(collector);
                 return true;
             }
