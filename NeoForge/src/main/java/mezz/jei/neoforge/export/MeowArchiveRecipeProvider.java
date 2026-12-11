@@ -779,7 +779,8 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             } else {
                 // 登记为静态：后续同画面探针命中即可跳过采集
                 if (animFirstImage != null) {
-                    animByShape.put("shape:" + pixelHash(animFirstImage), "");
+                    animByShape.put("shape:" + entry.category().getRecipeType().getUid()
+                            + "|" + pixelHash(animFirstImage), "");
                 }
             }
         } catch (Throwable ignored) {
@@ -1098,7 +1099,9 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                 // 先渲染一次静态底图：画面与已采过的相同就直接复用，不必再花时间采
                 RecipeExportRenderer.Rendered probeShape =
                         RecipeExportRenderer.render(layout, true, true, 1);
-                String shapeKey = "shape:" + pixelHash(probeShape.image());
+                // 形状键必须带类别：不同类别可能在同一相位下像素完全相同
+                String shapeKey = "shape:" + entry.category().getRecipeType().getUid()
+                        + "|" + pixelHash(probeShape.image());
                 io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.info(
                         "PROBE|{}|{}|hit={}",
                         entry.category().getRecipeType().getUid(), shapeKey,
