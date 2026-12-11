@@ -1162,15 +1162,13 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                     : coarseSig(next.image());
             animSeenSigs.add(sig);
             // 静态判定：至少观察 1 秒，且相对首帧的变化始终很小 → 静态
-            if (elapsedMs >= 1000 && animSamples >= 6 && animMaxDiffFromFirst < 0.002) {
+            if (elapsedMs >= 1200 && animSamples >= 6 && animMaxDiffFromFirst < 0.001) {
                 finishFrames(collector);
                 return true;
             }
-            // 兜底：2 秒后如果只出现过 1~2 种画面，就是静态图，立即结束
-            if (elapsedMs >= 2000 && animSeenSigs.size() <= 2) {
-                finishFrames(collector);
-                return true;
-            }
+            // 只用"相对首帧的累积变化"作为静态判据；
+            // 之前的"签名种类<=2"会误杀慢动画（单帧变化小但总变化大）
+
             if (sig.equals(animSigs.get(animSigs.size() - 1))) {
                 // 状态没变：继续等到下一个 tick，或到 30 秒兜底
                 if (elapsedMs >= 60_000L) {
