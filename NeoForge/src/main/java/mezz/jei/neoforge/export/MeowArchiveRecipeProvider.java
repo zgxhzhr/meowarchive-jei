@@ -1108,12 +1108,13 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             }
             collector.accept(record);
         } catch (Throwable ignored) {
-            // 单条失败不影响整体
+            // 单段失败不影响整体
         } finally {
-            animEntry = null;
-            animLayout = null;
+            // 立刻释放本段帧缓存：109 个图案累积起来会吃光堆内存
             animFramePng = null;
             animSigs = null;
+            animEntry = null;
+            animLayout = null;
         }
     }
 
