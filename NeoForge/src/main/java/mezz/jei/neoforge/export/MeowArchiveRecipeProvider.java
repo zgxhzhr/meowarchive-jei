@@ -671,9 +671,17 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
     private static String storeBigBytes(
             io.github.zgxhzhr.meowarchive.exporter.recipe.AssetTable assets, byte[] bytes,
             String ext, String type, int width, int height) {
+        return storeBigBytesWithKey(assets, null, bytes, ext, type, width, height);
+    }
+
+    /** 指定键写入大图：键由调用方决定（例如像素哈希），便于跨编码去重。 */
+    private static String storeBigBytesWithKey(
+            io.github.zgxhzhr.meowarchive.exporter.recipe.AssetTable assets, String forcedKey,
+            byte[] bytes, String ext, String type, int width, int height) {
         try {
-            String key = "bg:" + io.github.zgxhzhr.meowarchive.exporter.recipe.Hashes
-                    .sha256Hex(bytes).substring(0, 16);
+            String key = forcedKey != null && !forcedKey.isBlank() ? forcedKey
+                    : "bg:" + io.github.zgxhzhr.meowarchive.exporter.recipe.Hashes
+                            .sha256Hex(bytes).substring(0, 16);
             java.nio.file.Path root = io.github.zgxhzhr.meowarchive.exporter.recipe.api
                     .RecipeExportApi.outputRoot();
             String rel = "";
@@ -842,6 +850,24 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         return key;
     }
 
+    /** 像素哈希：同样的画面永远得到同一个键，不受 PNG 压缩差异影响。 */
+    private static String pixelHash(java.awt.image.BufferedImage image) {
+        try {
+            int w = image.getWidth();
+            int h = image.getHeight();
+            int[] px = image.getRGB(0, 0, w, h, null, 0, w);
+            java.nio.ByteBuffer buf = java.nio.ByteBuffer.allocate(px.length * 4 + 8);
+            buf.putInt(w).putInt(h);
+            for (int p : px) {
+                buf.putInt(p);
+            }
+            return io.github.zgxhzhr.meowarchive.exporter.recipe.Hashes
+                    .sha256Hex(buf.array()).substring(0, 16);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     /** 两帧之间不同的像素数量；用于"变化占比"与"相同帧合并"。 */
     private static int diffPixels(java.awt.image.BufferedImage a, java.awt.image.BufferedImage b) {
         if (a == null || b == null || a.getWidth() != b.getWidth() || a.getHeight() != b.getHeight()) {
@@ -1005,8 +1031,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                 // 先渲染一次静态底图：画面与已采过的相同就直接复用，不必再花时间采
                 RecipeExportRenderer.Rendered probeShape =
                         RecipeExportRenderer.render(layout, true, true, 20);
-                String shapeKey = "shape:" + io.github.zgxhzhr.meowarchive.exporter.recipe
-                        .Hashes.sha256Hex(toPng(probeShape.image())).substring(0, 16);
+                String shapeKey = "shape:" + pixelHash(probeShape.image());
                 String reuse = animByShape.get(shapeKey);
                 if (reuse != null) {
                     BG_CACHE.put(cacheKey, new CachedBg(
@@ -1600,7 +1625,8 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
             javax.imageio.ImageIO.write(image, "png", out);
             byte[] png = out.toByteArray();
-            return storeBigBytes(assets, png, "png",
+            String key = "bg:" + pixelHash(image);
+            return storeBigBytesWithKey(assets, key, png, "png",
                     io.github.zgxhzhr.meowarchive.exporter.recipe.RecipeAsset.TYPE_BACKGROUND,
                     image.getWidth(), image.getHeight());
         } catch (Throwable t) {
