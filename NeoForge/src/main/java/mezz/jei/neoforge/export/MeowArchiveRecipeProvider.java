@@ -331,6 +331,8 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                     input.kind = RecipeInput.KIND_FLUID;
                     input.fluid = fluidId;
                     input.amount = fluidAmt;
+                    // 流体也要给图标，否则预览里是空格子
+                    input.icon32 = index < icons.size() ? icons.get(index) : "";
                 }
                 if (stack.isPresent()) {
                     java.util.List<String> candidates = new java.util.ArrayList<>();
