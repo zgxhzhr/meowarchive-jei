@@ -1134,8 +1134,10 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             // 按 ~50ms（一 tick）采样：动画状态按 tick 变化，逐帧采样只会得到重复帧
             long now = System.nanoTime();
             long elapsedMs = (now - animStart) / 1_000_000L;
+            // 快进时钟下每帧代表 1 秒，真实等待不必超过 8 秒
+            long capMs = fastJeiClock ? 8000L : 60_000L;
             if (now - animLastSample < 45_000_000L) {
-                if (elapsedMs >= 60_000L) {
+                if (elapsedMs >= capMs) {
                     finishFrames(collector);
                     return true;
                 }
@@ -1182,7 +1184,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
 
             if (sig.equals(animSigs.get(animSigs.size() - 1))) {
                 // 状态没变：继续等到下一个 tick，或到 30 秒兜底
-                if (elapsedMs >= 60_000L) {
+                if (elapsedMs >= capMs) {
                     finishFrames(collector);
                     return true;
                 }
@@ -1197,7 +1199,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                 return true;
             }
             // 30 秒仍未回归 → 非周期（连续推进类），走固定窗口
-            if (elapsedMs >= 60_000L) {
+            if (elapsedMs >= capMs) {
                 animPeriodic = false;
                 finishFrames(collector);
                 return true;
