@@ -838,6 +838,24 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         return key;
     }
 
+    /** 两帧之间不同的像素数量；用于"变化占比"与"相同帧合并"。 */
+    private static int diffPixels(java.awt.image.BufferedImage a, java.awt.image.BufferedImage b) {
+        if (a == null || b == null || a.getWidth() != b.getWidth() || a.getHeight() != b.getHeight()) {
+            return Integer.MAX_VALUE;
+        }
+        int w = a.getWidth();
+        int h = a.getHeight();
+        int[] pa = a.getRGB(0, 0, w, h, null, 0, w);
+        int[] pb = b.getRGB(0, 0, w, h, null, 0, w);
+        int diff = 0;
+        for (int i = 0; i < pa.length; i++) {
+            if (pa[i] != pb[i]) {
+                diff++;
+            }
+        }
+        return diff;
+    }
+
     /** 粗粒度签名：缩到 16x16 后比较，忽略渲染抖动等细微差异。 */
     private static String coarseSig(java.awt.image.BufferedImage image) {
         try {
@@ -886,6 +904,8 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
     private java.util.List<String> animSigs;
     /** 本次采集出现过的粗签名，用于判断画面是否真有变化。 */
     private final java.util.Set<String> animSeenSigs = new java.util.HashSet<>();
+    /** 上一帧图像，用于按"变化像素占比"判断是否算变化。 */
+    private java.awt.image.BufferedImage animLastImage;
     private int animWidth;
     private int animHeight;
     private long animLastSample;
@@ -1025,6 +1045,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             animFramePng = new java.util.ArrayList<>();
             animSigs = new java.util.ArrayList<>();
             animSeenSigs.clear();
+            animLastImage = null;
             byte[] firstPng = toPng(first.image());
             animFramePng.add(firstPng);
             animSeenSigs.add(coarseSig(first.image()));
@@ -1060,7 +1081,14 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
 
             RecipeExportRenderer.Rendered next = RecipeExportRenderer.render(animLayout, true, true, 1);
             byte[] png = toPng(next.image());
-            String sig = coarseSig(next.image());
+            // 变化像素占比 < 0.1% 视为未变化（渲染抖动不影响判定）
+            java.awt.image.BufferedImage prevImage = animLastImage;
+            animLastImage = next.image();
+            int changed = diffPixels(prevImage, next.image());
+            int totalPx = Math.max(1, next.image().getWidth() * next.image().getHeight());
+            String sig = (prevImage != null && changed * 1000L <= totalPx)
+                    ? (animSigs.isEmpty() ? "" : animSigs.get(animSigs.size() - 1))
+                    : coarseSig(next.image());
             animSeenSigs.add(sig);
             // 2 秒后如果只出现过 1~2 种画面，就是静态图，立即结束，不再等 60 秒
             if (elapsedMs >= 2000 && animSeenSigs.size() <= 2) {
@@ -1157,8 +1185,22 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                         // 单帧解不开就跳过
                     }
                 }
-                byte[] gif = io.github.zgxhzhr.meowarchive.exporter.recipe.GifEncoder
-                        .encode(outFrames, 50);
+                // 合并相邻相同帧：丢弃重复画面，把时长累加到前一帧
+                java.util.List<java.awt.image.BufferedImage> merged = new java.util.ArrayList<>();
+                java.util.List<Integer> delays = new java.util.ArrayList<>();
+                for (var f : outFrames) {
+                    if (!merged.isEmpty() && diffPixels(merged.get(merged.size() - 1), f) == 0) {
+                        int last = delays.size() - 1;
+                        delays.set(last, delays.get(last) + 50);
+                    } else {
+                        merged.add(f);
+                        delays.add(50);
+                    }
+                }
+                byte[] gif = merged.size() >= 2
+                        ? io.github.zgxhzhr.meowarchive.exporter.recipe.GifEncoder
+                                .encode(merged, delays)
+                        : null;
                 if (gif == null) {
                     io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.warn(
                             "动图编码返回 null: {} 帧", animFramePng.size());
