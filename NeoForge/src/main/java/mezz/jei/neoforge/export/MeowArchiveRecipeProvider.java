@@ -1187,7 +1187,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             animSeenSigs.add(sig);
             animSamples++;
             // 静态判定：至少观察 1 秒，且相对首帧的变化始终很小 → 静态
-            if (elapsedMs >= 1200 && animSamples >= 6 && animMaxDiffFromFirst < 0.001) {
+            if (elapsedMs >= 2000 && animSamples >= 10 && animMaxDiffFromFirst < 0.0002) {
                 finishFrames(collector);
                 return true;
             }
