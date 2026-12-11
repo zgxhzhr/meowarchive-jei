@@ -633,8 +633,9 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         int index = 0;
         try {
             for (var view : layout.getRecipeSlotsView().getSlotViews()) {
-                // 只看显示中的物品：流体槽可能为空，但图案差异仍由物品槽体现
-                boolean filled = !view.getDisplayedItemStack().isEmpty();
+                // isEmpty() 基于配方材料本身，不依赖是否已渲染；
+                // getDisplayedItemStack() 在未渲染时恒为空，会导致扫描与渲染阶段键不一致
+                boolean filled = !view.isEmpty();
                 if (filled) {
                     sb.append(index).append(',');
                 }
