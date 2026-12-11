@@ -750,8 +750,12 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                 animFor.add(cacheKey);
                 categoryAnimated.put(entry.category().getRecipeType().getUid().toString(), true);
             } else {
-                // 只有 1 帧：该类别按静态处理，后续图案不再等待超时
-                categoryAnimated.put(entry.category().getRecipeType().getUid().toString(), false);
+                // 单条静态不足以判定整类：连续 3 个图案都静态才短路
+                String catKey = entry.category().getRecipeType().getUid().toString();
+                int streak = categoryStaticStreak.merge(catKey, 1, Integer::sum);
+                if (streak >= 3) {
+                    categoryAnimated.put(catKey, false);
+                }
             }
         } catch (Throwable ignored) {
             // 单类别失败不影响整体
@@ -906,6 +910,8 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
     private final java.util.Set<String> animSeenSigs = new java.util.HashSet<>();
     /** 上一帧图像，用于按"变化像素占比"判断是否算变化。 */
     private java.awt.image.BufferedImage animLastImage;
+    /** 本次采集中相邻帧差异占比的最大值。 */
+    private double animMaxDiffRatio;
     private int animWidth;
     private int animHeight;
     private long animLastSample;
@@ -1046,6 +1052,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             animSigs = new java.util.ArrayList<>();
             animSeenSigs.clear();
             animLastImage = null;
+            animMaxDiffRatio = 0.0;
             byte[] firstPng = toPng(first.image());
             animFramePng.add(firstPng);
             animSeenSigs.add(coarseSig(first.image()));
@@ -1086,11 +1093,19 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             animLastImage = next.image();
             int changed = diffPixels(prevImage, next.image());
             int totalPx = Math.max(1, next.image().getWidth() * next.image().getHeight());
+            if (changed != Integer.MAX_VALUE) {
+                animMaxDiffRatio = Math.max(animMaxDiffRatio, changed / (double) totalPx);
+            }
             String sig = (prevImage != null && changed * 1000L <= totalPx)
                     ? (animSigs.isEmpty() ? "" : animSigs.get(animSigs.size() - 1))
                     : coarseSig(next.image());
             animSeenSigs.add(sig);
-            // 2 秒后如果只出现过 1~2 种画面，就是静态图，立即结束，不再等 60 秒
+            // 早期探测：已经采样 3 次且差异占比一直很小 → 静态，立刻结束
+            if (animSamples >= 3 && animMaxDiffRatio < 0.001) {
+                finishFrames(collector);
+                return true;
+            }
+            // 兜底：2 秒后如果只出现过 1~2 种画面，就是静态图，立即结束
             if (elapsedMs >= 2000 && animSeenSigs.size() <= 2) {
                 finishFrames(collector);
                 return true;
@@ -1304,6 +1319,8 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
     private static final java.util.Set<String> animAttached = new java.util.HashSet<>();
     /** 类别是否已判定为静态：静态类别的其余图案不必再等超时。 */
     private static final java.util.Map<String, Boolean> categoryAnimated = new java.util.HashMap<>();
+    /** 每类别已连续判为静态的图案数；满 3 个才把整类视为静态。 */
+    private static final java.util.Map<String, Integer> categoryStaticStreak = new java.util.HashMap<>();
 
     /** 静态底图哈希 → 已采好的动图键：画面相同就复用，避免重复采集。 */
     private static final java.util.Map<String, String> animByShape = new java.util.HashMap<>();
@@ -1327,6 +1344,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         animAttempted.clear();
         animByShape.clear();
         categoryAnimated.clear();
+        categoryStaticStreak.clear();
         bgCacheHits = 0;
     }
 
