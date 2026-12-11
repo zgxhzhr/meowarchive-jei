@@ -838,6 +838,35 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         return key;
     }
 
+    /** 粗粒度签名：缩到 16x16 后比较，忽略渲染抖动等细微差异。 */
+    private static String coarseSig(java.awt.image.BufferedImage image) {
+        try {
+            int size = 16;
+            int w = image.getWidth();
+            int h = image.getHeight();
+            byte[] buf = new byte[size * size * 3];
+            int p = 0;
+            for (int gy = 0; gy < size; gy++) {
+                for (int gx = 0; gx < size; gx++) {
+                    int x = Math.min(w - 1, gx * w / size);
+                    int y = Math.min(h - 1, gy * h / size);
+                    int rgb = image.getRGB(x, y);
+                    buf[p++] = (byte) ((rgb >> 16) & 0xFF);
+                    buf[p++] = (byte) ((rgb >> 8) & 0xFF);
+                    buf[p++] = (byte) (rgb & 0xFF);
+                }
+            }
+            StringBuilder sb = new StringBuilder(buf.length * 2);
+            for (byte b : buf) {
+                sb.append(Character.forDigit((b >> 4) & 0xF, 16));
+                sb.append(Character.forDigit(b & 0xF, 16));
+            }
+            return sb.toString();
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
     /** 图像内容哈希，用于判断相邻帧是否相同。 */
     private static String hashImage(java.awt.image.BufferedImage image) {
         try {
@@ -995,8 +1024,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             animSigs = new java.util.ArrayList<>();
             byte[] firstPng = toPng(first.image());
             animFramePng.add(firstPng);
-            animSigs.add(io.github.zgxhzhr.meowarchive.exporter.recipe.Hashes
-                    .sha256Hex(firstPng).substring(0, 16));
+            animSigs.add(coarseSig(first.image()));
             animWidth = first.image().getWidth();
             animHeight = first.image().getHeight();
             animPeriodic = true;
@@ -1028,8 +1056,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
 
             RecipeExportRenderer.Rendered next = RecipeExportRenderer.render(animLayout, true, true, 1);
             byte[] png = toPng(next.image());
-            String sig = io.github.zgxhzhr.meowarchive.exporter.recipe.Hashes
-                    .sha256Hex(png).substring(0, 16);
+            String sig = coarseSig(next.image());
             if (sig.equals(animSigs.get(animSigs.size() - 1))) {
                 // 状态没变：继续等到下一个 tick，或到 30 秒兜底
                 if (elapsedMs >= 60_000L) {
