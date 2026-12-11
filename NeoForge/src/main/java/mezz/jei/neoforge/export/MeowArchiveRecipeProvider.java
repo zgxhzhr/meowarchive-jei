@@ -66,6 +66,31 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         this.allowedNamespaces = namespaces == null ? java.util.Set.of() : namespaces;
     }
 
+    /** 读取 <输出>/<ns>/force-animated.txt：每行一个底图 id 或类别 id，强制按动图采集。 */
+    private static java.util.Set<String> readForceAnimated(String namespace) {
+        try {
+            java.nio.file.Path root = io.github.zgxhzhr.meowarchive.exporter.recipe.api
+                    .RecipeExportApi.outputRoot();
+            if (root == null) {
+                return java.util.Set.of();
+            }
+            java.nio.file.Path file = root.resolve(namespace).resolve("force-animated.txt");
+            if (!java.nio.file.Files.exists(file)) {
+                return java.util.Set.of();
+            }
+            java.util.Set<String> ids = new java.util.HashSet<>();
+            for (String line : java.nio.file.Files.readAllLines(file)) {
+                String v = line.trim();
+                if (!v.isEmpty() && !v.startsWith("#")) {
+                    ids.add(v);
+                }
+            }
+            return ids;
+        } catch (Throwable t) {
+            return java.util.Set.of();
+        }
+    }
+
     public void setNamespace(String namespace) {
         this.namespace = namespace == null ? "" : namespace;
     }
@@ -1201,6 +1226,14 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             }
             io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.info(
                     "ANIMCAP|{}|{}", cacheKey, animFor.size());
+            if (!io.github.zgxhzhr.meowarchive.exporter.recipe.api.RecipeExportApi
+                    .animatedEnabled()
+                    && !io.github.zgxhzhr.meowarchive.exporter.recipe.api.RecipeExportApi
+                            .isForceAnimated("", entry.category().getRecipeType().getUid().toString())) {
+                // 未启用动图导出：直接渲染一帧静态底图
+                renderOne(entryObj, collector);
+                return true;
+            }
             animCacheKey = cacheKey;
             // 首帧与后续逐帧采样用相同的 warmup（1），
             // 否则首帧与其余帧相差若干帧的动画进度，会被误判成"画面在变"
