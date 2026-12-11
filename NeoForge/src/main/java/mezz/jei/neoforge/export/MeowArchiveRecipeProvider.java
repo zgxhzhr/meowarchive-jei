@@ -919,11 +919,17 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             if (io.github.zgxhzhr.meowarchive.exporter.recipe.api.RecipeExportApi
                     .backgroundPhase()) {
                 // 用图案键判定（像素哈希会随动画相位漂移，不能作为标识）
-                if (animFor.contains(cacheKey) || !animAttempted.add(cacheKey)) {
-                    return true;
-                }
-                String catIdA = entry.category().getRecipeType().getUid().toString();
-                if (Boolean.FALSE.equals(categoryAnimated.get(catIdA))) {
+                boolean skip = animFor.contains(cacheKey) || !animAttempted.add(cacheKey)
+                        || Boolean.FALSE.equals(
+                                categoryAnimated.get(entry.category().getRecipeType().getUid().toString()));
+                if (skip) {
+                    // 跳过采集也必须登记缓存，否则导出阶段会认为是新图案又采一遍
+                    if (!BG_CACHE.containsKey(cacheKey)) {
+                        RecipeExportRenderer.Rendered still =
+                                RecipeExportRenderer.render(layout, true, true, 20);
+                        String stillKey = storeImage(collector.assets(), still.image());
+                        BG_CACHE.put(cacheKey, new CachedBg(stillKey, "", 0, ""));
+                    }
                     return true;
                 }
             }
