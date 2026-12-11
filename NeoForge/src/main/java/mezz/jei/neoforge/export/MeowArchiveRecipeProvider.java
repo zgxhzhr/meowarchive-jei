@@ -218,11 +218,8 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         }
         // 动图由该布局的第一条配方采得，它的格子高亮与那条配方绑定：
         // 只挂给该布局的第一条配方，其余配方用各自的静态底图，避免错位
-        io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.info(
-                "BUILDHASH|{}|{}", bgKey,
-                cached == null ? "nocache" : (cached.anim == null ? "noanim" : cached.anim));
         if (cached != null && cached.anim != null && !cached.anim.isBlank()
-                && animAttached.add(cacheKey)) {
+                && animAttached.add(bgKey)) {
             record.backgroundAnim = cached.anim;
             record.backgroundFrames = cached.frames;
             bgCacheHits++;
@@ -702,10 +699,15 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                 }
             }
             BG_CACHE.put(cacheKey, new CachedBg(bgKey, animKey, frames, ""));
-            // 阶段 A 只写缓存不产出记录，这里必须同步登记，
-            // 否则阶段 B 会以为这张底图还没采过动图
+            // 阶段 A 只写缓存不产出记录，这里必须同步登记；
+            // 登记用的哈希必须与阶段 B 的探测（warmup=20）一致，否则永远判不中
             if (animKey != null && !animKey.isBlank()) {
                 animFor.add(bgKey);
+                RecipeExportRenderer.Rendered settled =
+                        RecipeExportRenderer.render(animLayout, true, true, 20);
+                String settledKey = storeImage(collector.assets(), settled.image());
+                animFor.add(settledKey);
+                animOfPattern.put(settledKey, animKey);
             }
         } catch (Throwable ignored) {
             // 单类别失败不影响整体
@@ -818,6 +820,15 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
     private long animStart;
 
     @Override
+    public double captureFraction() {
+        if (animEntry == null || animStart == 0L) {
+            return 0.0;
+        }
+        long ms = (System.nanoTime() - animStart) / 1_000_000L;
+        return Math.min(1.0, ms / 60_000.0);
+    }
+
+    @Override
     public String categoryKeyOf(Object entryObj) {
         try {
             Entry entry = (Entry) entryObj;
@@ -869,13 +880,8 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                 if (animFor.contains(probeAKey)) {
                     return true;   // 该图案已采过，跳过
                 }
-                animCacheKey = cacheKey;
-                animEntry = entryObj;
-                animLayout = layout;
-                animFramePng = new java.util.ArrayList<>();
-                animSamples = 0;
-                animStart = System.nanoTime();
-                return false;      // 开始逐帧采集
+                // 未采过：不在这里手动初始化（会漏掉首帧/签名/宽高），
+                // 直接落到下面的标准采集流程
             }
             // 该布局已采过动画时，还要看这条配方的「填充模式」是否也采过：
             // 同布局不同图案（哪些格子有料）画面不同，必须各自采一次
@@ -1134,6 +1140,9 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
     private static final java.util.Map<String, CachedBg> BG_CACHE = new java.util.HashMap<>();
     /** 已挂过动图的布局键，保证每个布局只有一个配方带 GIF。 */
     private static final java.util.Set<String> animAttached = new java.util.HashSet<>();
+    /** 图案哈希 → 动图资产键（显式表，避免靠推断）。 */
+    private static final java.util.Map<String, String> animOfPattern = new java.util.HashMap<>();
+
     /** 已经有动图变体的底图哈希（按填充模式，而不是按布局）。 */
     private static final java.util.Set<String> animFor = new java.util.HashSet<>();
     private static int bgCacheHits;
@@ -1143,6 +1152,7 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         BG_CACHE.clear();
         animAttached.clear();
         animFor.clear();
+        animOfPattern.clear();
         bgCacheHits = 0;
     }
 
