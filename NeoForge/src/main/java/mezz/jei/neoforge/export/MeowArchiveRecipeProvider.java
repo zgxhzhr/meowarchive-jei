@@ -1082,7 +1082,8 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.info(
                     "ANIMCAP|{}|{}", cacheKey, animFor.size());
             animCacheKey = cacheKey;
-            RecipeExportRenderer.Rendered first = RecipeExportRenderer.render(layout, true, true, 1);
+            // 首帧必须用与探针相同的 warmup，否则像素哈希对不上，探针永远不命中
+            RecipeExportRenderer.Rendered first = RecipeExportRenderer.render(layout, true, true, 20);
             animEntry = entryObj;
             animLayout = layout;
             animFramePng = new java.util.ArrayList<>();
