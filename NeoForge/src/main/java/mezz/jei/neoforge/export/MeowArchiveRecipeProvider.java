@@ -646,6 +646,12 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                         "build 返回 null: {}", entry.category().getRecipeType().getUid());
                 return false;
             }
+            if (entry.category().getRecipeType().getUid().toString()
+                    .startsWith("create:automatic_brewing")) {
+                io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.info(
+                        "REC|{}|outs={}|variant={}", record.recipeId, record.outputs.size(),
+                        record.outputs.isEmpty() ? "" : record.outputs.get(0).variant);
+            }
             collector.accept(record);
             return true;
         } catch (Throwable t) {
