@@ -14,6 +14,7 @@ import mezz.jei.api.runtime.IIngredientManager;
 import mezz.jei.api.runtime.IIngredientVisibility;
 import mezz.jei.common.util.ImmutableRect2i;
 import mezz.jei.common.util.SafeIngredientUtil;
+import mezz.jei.library.export.RecipeExportSupport;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.Rect2i;
@@ -217,6 +218,13 @@ public class RecipeSlot implements IRecipeSlotView, IRecipeSlotDrawable {
 
 			if (background != null) {
 				background.draw(guiGraphics);
+			}
+
+			// Modified by MeowArchive: 导出期记录槽位矩形；干净底图模式只画底板
+			RecipeExportSupport.recordSlot(x, y, this.rect.getWidth(), this.rect.getHeight());
+			if (RecipeExportSupport.isSkippingIngredients()) {
+				poseStack.popPose();
+				return;
 			}
 
 			RenderSystem.enableBlend();

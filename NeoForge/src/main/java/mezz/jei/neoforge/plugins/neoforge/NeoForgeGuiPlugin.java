@@ -4,6 +4,7 @@ import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
 import mezz.jei.api.constants.ModIds;
 import mezz.jei.api.registration.IRuntimeRegistration;
+import mezz.jei.api.runtime.IJeiRuntime;
 import mezz.jei.gui.startup.ResourceReloadHandler;
 import mezz.jei.neoforge.events.RuntimeEventSubscriptions;
 import mezz.jei.neoforge.startup.EventRegistration;
@@ -43,7 +44,13 @@ public class NeoForgeGuiPlugin implements IModPlugin {
 	}
 
 	@Override
+	public void onRuntimeAvailable(IJeiRuntime jeiRuntime) {
+		mezz.jei.neoforge.export.MeowArchiveRecipeProvider.onRuntimeAvailable(jeiRuntime);
+	}
+
+	@Override
 	public void onRuntimeUnavailable() {
+		mezz.jei.neoforge.export.MeowArchiveRecipeProvider.onRuntimeUnavailable();
 		LOGGER.info("Stopping JEI GUI");
 		runtimeSubscriptions.clear();
 		resourceReloadHandler = null;

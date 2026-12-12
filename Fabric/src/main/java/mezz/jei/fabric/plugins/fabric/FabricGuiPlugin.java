@@ -39,11 +39,13 @@ public class FabricGuiPlugin implements IModPlugin {
 	@Override
 	public void onRuntimeAvailable(IJeiRuntime jeiRuntime) {
 		runtime = jeiRuntime;
+		mezz.jei.fabric.export.MeowArchiveRecipeProvider.onRuntimeAvailable(jeiRuntime);
 	}
 
 	@Override
 	public void onRuntimeUnavailable() {
 		runtime = null;
+		mezz.jei.fabric.export.MeowArchiveRecipeProvider.onRuntimeUnavailable();
 		resourceReloadHandler = null;
 		LOGGER.info("Stopping JEI GUI");
 		eventRegistration.clear();

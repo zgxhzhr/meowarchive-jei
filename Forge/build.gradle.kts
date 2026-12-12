@@ -69,6 +69,8 @@ repositories {
 }
 
 dependencies {
+	// 喵呜档案导出机（可选依赖）：本 fork 依赖它，反之不成立
+	compileOnly(files("libs/meowarchive-forge-1.20.6-1.5.0.jar"))
 	"minecraft"(
 		group = "net.minecraftforge",
 		name = "forge",
