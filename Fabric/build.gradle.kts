@@ -156,6 +156,8 @@ tasks.withType<JavaCompile> {
 
 dependencies {
     // Only the AMECS API is needed to compile the optional adapter. No 26.3 artifact is published yet.
+    // 喵呜档案导出机（可选依赖）：本 fork 依赖它，反之不成立
+    compileOnly(files("libs/meowarchive-fabric-26.4-1.5.0.jar"))
     compileOnly(amecsDependency) { isTransitive = false }
     compileOnly(mezzConfigApiDependency)
     runtimeOnly(mezzConfigDependency("fabric"))
