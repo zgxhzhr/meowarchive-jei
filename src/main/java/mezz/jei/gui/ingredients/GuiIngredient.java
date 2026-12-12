@@ -172,6 +172,11 @@ public class GuiIngredient<T> extends GuiComponent implements IGuiIngredient<T> 
 			background.draw(poseStack, xOffset + rect.getX(), yOffset + rect.getY());
 		}
 
+		// Added by MeowArchive: 导出干净底图时只保留槽位底板，跳过物品绘制
+		if (mezz.jei.export.RecipeExportSupport.isSkippingIngredients()) {
+			return;
+		}
+
 		T value = getDisplayedIngredient();
 		try {
 			ingredientRenderer.render(poseStack, xOffset + rect.getX() + xPadding, yOffset + rect.getY() + yPadding, value);

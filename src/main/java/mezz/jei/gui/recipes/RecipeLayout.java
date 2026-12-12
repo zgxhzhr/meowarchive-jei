@@ -314,4 +314,10 @@ public class RecipeLayout<R> implements IRecipeLayoutDrawable {
 	public R getRecipe() {
 		return recipe;
 	}
+
+	// Added by MeowArchive: 配方导出需要遍历所有槽位分组（含物品与流体），
+	// 这些只存在于内部实现上，原本不对外暴露。
+	public Map<IIngredientType<?>, GuiIngredientGroup<?>> getGuiIngredientGroups() {
+		return guiIngredientGroups;
+	}
 }

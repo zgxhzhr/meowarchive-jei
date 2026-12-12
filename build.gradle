@@ -1,4 +1,9 @@
-import se.bjurr.gitchangelog.plugin.gradle.GitChangelogTask
+// import se.bjurr.gitchangelog.plugin.gradle.GitChangelogTask
+// 注：本机可用的 Gradle（7.4.2）无法为 release-only 插件（gitchangelog / cursegradle）
+// 传递进来的 jackson-core 2.15.2（含 META-INF/versions/19 多版本类）做 jar 插桩，
+// 会在配置阶段以 "Unsupported class file major version 63" 失败。
+// 这两个插件只服务于发布流程（生成 changelog、上传 CurseForge），与编译无关，故本地禁用。
+// 对应的 import、插件声明与任务已一并注释，恢复时按注释恢复即可。
 
 buildscript {
 	repositories {
@@ -23,8 +28,8 @@ plugins {
 	id 'idea'
 	id "maven-publish"
 	id "com.diffplug.spotless" version "5.14.3"
-	id 'com.matthewprenger.cursegradle' version '1.4.0'
-	id 'se.bjurr.gitchangelog.git-changelog-gradle-plugin' version '1.71.4'
+	// id 'com.matthewprenger.cursegradle' version '1.4.0'
+	// id 'se.bjurr.gitchangelog.git-changelog-gradle-plugin' version '1.71.4'
 }
 apply plugin: 'net.minecraftforge.gradle'
 apply from: 'buildtools/ColoredOutput.gradle'
@@ -36,6 +41,12 @@ if (build_number == null) {
 }
 
 String semver = "${version_major}.${version_minor}.${version_patch}"
+
+// 源码里含中文注释（喵呜档案导出相关的改动），javac 默认按平台编码读源文件会报
+// "不可映射的字符"。上游 1.19+ 的 build.gradle.kts 同样显式指定了 UTF-8。
+tasks.withType(JavaCompile).configureEach {
+	options.encoding = 'UTF-8'
+}
 
 // these two are required for the java plugin to generate jar files with a version
 version = "${semver}.${build_number}"
@@ -66,6 +77,8 @@ configurations {
 java.toolchain.languageVersion = JavaLanguageVersion.of(16)
 
 dependencies {
+	// 喵呜档案导出机（可选依赖）：本 fork 依赖它，反之不成立
+	compileOnly files('libs/meowarchive-forge-1.17.1-1.5.0.jar')
 	minecraft([
 			group  : "${project.forge_group}",
 			name   : 'forge',
@@ -124,30 +137,29 @@ javadoc {
 	options.addStringOption('Xdoclint:none', '-quiet')
 }
 
-task makeChangelog(type: GitChangelogTask) {
-	fromRepo = file("$projectDir")
-	file = file('changelog.html')
-	untaggedName = "Current release ${project.version}"
-	fromCommit = '2fe051cf727adce1be210a46f778aa8fe031331e'
-	toRef = 'HEAD'
-	templateContent = file('changelog.mustache').getText('UTF-8')
-}
+// task makeChangelog(type: GitChangelogTask) {
+// 	fromRepo = file("$projectDir")
+// 	file = file('changelog.html')
+// 	untaggedName = "Current release ${project.version}"
+// 	fromCommit = '2fe051cf727adce1be210a46f778aa8fe031331e'
+// 	toRef = 'HEAD'
+// 	templateContent = file('changelog.mustache').getText('UTF-8')
+// }
 
-curseforge {
-	apiKey = project.findProperty('curseforge_apikey') ?: '0'
-	project {
-		id = curse_project_id
-		changelog = file('changelog.html')
-		changelogType = 'html'
-		releaseType = 'beta'
-		addGameVersion "${minecraft_version}"
-	}
-}
+// curseforge {
+// 	apiKey = project.findProperty('curseforge_apikey') ?: '0'
+// 	project {
+// 		id = curse_project_id
+// 		changelog = file('changelog.html')
+// 		changelogType = 'html'
+// 		releaseType = 'beta'
+// 		addGameVersion "${minecraft_version}"
+// 	}
+// }
 
 afterEvaluate {
-	tasks.curseforge238222.dependsOn makeChangelog
+// 	tasks.curseforge238222.dependsOn makeChangelog
 }
-
 jar {
 	from sourceSets.main.output
 	from sourceSets.api.output
