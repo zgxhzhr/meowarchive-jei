@@ -173,6 +173,11 @@ public class GuiIngredient<T> extends AbstractGui implements IGuiIngredient<T> {
 			background.draw(xOffset + rect.getX(), yOffset + rect.getY());
 		}
 
+		// Modified by MeowArchive: 导出干净底板时只保留槽位框，不画物品/流体图标
+		if (mezz.jei.export.ExportSupport.isSuppressingIngredients()) {
+			return;
+		}
+
 		T value = getDisplayedIngredient();
 		try {
 			ingredientRenderer.render(xOffset + rect.getX() + xPadding, yOffset + rect.getY() + yPadding, value);
