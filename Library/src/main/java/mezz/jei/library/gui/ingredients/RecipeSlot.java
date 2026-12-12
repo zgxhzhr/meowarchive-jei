@@ -409,6 +409,13 @@ public class RecipeSlot implements IRecipeSlotView, IRecipeSlotDrawable {
 			background.draw(guiGraphics, x, y, IIngredientRenderContext.ICON);
 		}
 
+		// Modified by MeowArchive: recipe export records the slot box and, when the
+		// clean-background mode is on, skips the ingredient/badge/highlight entirely.
+		mezz.jei.library.export.RecipeExportSupport.recordSlot(x, y, this.rect.getWidth(), this.rect.getHeight());
+		if (mezz.jei.library.export.RecipeExportSupport.isSkippingIngredients()) {
+			return;
+		}
+
 		if (hovered) {
 			IPlatformScreenHelper screenHelper = Services.PLATFORM.getScreenHelper();
 			drawHighlight(guiGraphics, screenHelper.getSlotHighlightBackSprite());
@@ -423,7 +430,10 @@ public class RecipeSlot implements IRecipeSlotView, IRecipeSlotDrawable {
 			overlay.draw(guiGraphics, x, y, IIngredientRenderContext.ICON);
 		}
 
-		displayedIngredient.ifPresent(ignored -> drawCandidatesBadge(guiGraphics));
+		// Modified by MeowArchive: 导出时不要候选角标（"#"），否则会被拍进物品图层
+		if (!mezz.jei.library.export.RecipeExportSupport.isExporting()) {
+			displayedIngredient.ifPresent(ignored -> drawCandidatesBadge(guiGraphics));
+		}
 
 		if (hovered) {
 			IPlatformScreenHelper screenHelper = Services.PLATFORM.getScreenHelper();

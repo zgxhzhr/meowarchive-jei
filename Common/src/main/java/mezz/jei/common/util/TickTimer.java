@@ -15,12 +15,13 @@ public class TickTimer implements ITickTimer {
 		this.msPerCycle = ticksPerCycle * 50;
 		this.maxValue = maxValue;
 		this.countDown = countDown;
-		this.startTime = System.currentTimeMillis();
+		this.startTime = mezz.jei.common.export.ExportClock.now();
 	}
 
 	@Override
 	public int getValue() {
-		long currentTime = System.currentTimeMillis();
+		// 导出期用可拨动的时钟，正常游玩时与真实时间一致
+		long currentTime = mezz.jei.common.export.ExportClock.now();
 		return getValue(startTime, currentTime, maxValue, msPerCycle, countDown);
 	}
 

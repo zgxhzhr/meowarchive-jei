@@ -176,6 +176,8 @@ tasks.withType<JavaCompile> {
 }
 
 dependencies {
+    // 喵呜档案导出机（可选依赖）：本 fork 依赖它，反之不成立
+    compileOnly(files("libs/meowarchive-fabric-1.21.11-1.5.0-dev.jar"))
     compileOnly(mezzConfigApiDependency)
     modRuntimeOnly(mezzConfigDependency("fabric"))
     compileOnly(mezzConfigGuiApiDependency)
