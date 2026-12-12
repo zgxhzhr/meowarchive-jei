@@ -143,4 +143,10 @@ public class RecipeLayoutLegacyAdapter<R> implements IRecipeLayout, IRecipeLayou
 			.findFirst()
 			.orElse(null);
 	}
+
+	// Added by MeowArchive: 配方导出需要读槽位几何（RecipeSlots）与布局位移，
+	// 这些只存在于内部 RecipeLayout 上，适配器原本不对外暴露。
+	public RecipeLayout<R> getRecipeLayout() {
+		return this.recipeLayout;
+	}
 }

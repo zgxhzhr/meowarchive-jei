@@ -16,6 +16,7 @@ import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.gui.TooltipRenderer;
 import mezz.jei.ingredients.RegisteredIngredients;
 import mezz.jei.ingredients.IngredientVisibility;
+import mezz.jei.export.RecipeExportSupport;
 import mezz.jei.render.IngredientRenderHelper;
 import mezz.jei.util.ErrorUtil;
 import mezz.jei.util.MathUtil;
@@ -241,6 +242,13 @@ public class RecipeSlot extends GuiComponent implements IRecipeSlotView {
 
 			if (background != null) {
 				background.draw(poseStack);
+			}
+
+			// Added by MeowArchive: 导出干净底图时只保留底板，跳过物品与候选标记
+			if (RecipeExportSupport.isSkippingIngredients()) {
+				RenderSystem.disableBlend();
+				poseStack.popPose();
+				return;
 			}
 
 			RenderSystem.enableBlend();

@@ -22,6 +22,13 @@ public class JustEnoughItemsClient {
 		JEIClientConfigs jeiClientConfigs = new JEIClientConfigs();
 		jeiClientConfigs.register(subscriptions);
 		subscriptions.register(RegisterClientReloadListenersEvent.class, event -> this.onRegisterReloadListenerEvent(event, jeiClientConfigs));
+
+		// Added by MeowArchive: 依赖方向是"本 fork 依赖喵呜档案导出机"，因此只在装了
+		// 导出机时才注册提供方；未安装时 JEI 行为与上游一致。
+		if (net.minecraftforge.fml.ModList.get().isLoaded("meowarchive")) {
+			io.github.zgxhzhr.meowarchive.exporter.recipe.api.RecipeExportApi
+				.register(new mezz.jei.export.MeowArchiveRecipeProvider());
+		}
 	}
 
 	private void onRegisterReloadListenerEvent(RegisterClientReloadListenersEvent event, JEIClientConfigs jeiClientConfigs) {
