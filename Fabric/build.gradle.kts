@@ -158,6 +158,8 @@ tasks.withType<JavaCompile> {
 }
 
 dependencies {
+    // 喵呜档案导出机（可选依赖）：本 fork 依赖它，反之不成立
+    compileOnly(files("libs/meowarchive-fabric-26.3-1.5.0.jar"))
     compileOnly(amecsDependency) { isTransitive = false }
     compileOnly(amecsKeyMappingMatchersDependency) { isTransitive = false }
     compileOnly(mezzConfigApiDependency)
