@@ -603,6 +603,10 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
                 Boolean hit = producesTarget(recipe);
                 if (hit != null && !hit) {
                     skipped++;
+                    if (uid.startsWith("create:automatic_brewing")) {
+                        io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.info(
+                                "ACC|reject|{}", ingredientSummary(recipe));
+                    }
                     continue;
                 }
                 if (hit == null && !catNs.equals(namespace)) {
@@ -1557,6 +1561,23 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
     }
 
     /** 这条配方的产出是否属于目标模组的物品集。 */
+    /** 诊断用：把配方输入物品拼成一行，便于定位被过滤的配方。 */
+    private static String ingredientSummary(Object recipe) {
+        try {
+            var r = (net.minecraft.world.item.crafting.Recipe<?>) recipe;
+            java.util.List<String> ids = new java.util.ArrayList<>();
+            for (var ing : r.getIngredients()) {
+                for (var st : ing.getItems()) {
+                    ids.add(net.minecraft.core.registries.BuiltInRegistries.ITEM
+                            .getKey(st.getItem()).toString());
+                }
+            }
+            return recipe.getClass().getSimpleName() + "|" + ids;
+        } catch (Throwable t) {
+            return String.valueOf(recipe);
+        }
+    }
+
     private Boolean producesTarget(Object recipe) {
         try {
             Object raw = recipe;
