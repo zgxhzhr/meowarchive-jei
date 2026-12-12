@@ -31,3 +31,7 @@ changelog.html
 /**/build/
 /**/logs
 Changelog/changelog.md
+
+# 本地依赖（喵呜档案导出机 jar，构建前放在各模块 libs）
+Forge/libs/*.jar
+Fabric/libs/*.jar
