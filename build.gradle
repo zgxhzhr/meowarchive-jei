@@ -74,6 +74,8 @@ tasks.named('compileTestJava') {
 }
 
 dependencies {
+	// 本地依赖（喵呜档案导出机 forge jar，构建前放在 libs/）
+	compileOnly files('libs/meowarchive-forge-1.16.5-1.5.0.jar')
 	minecraft([
 			group  : "${project.forge_group}",
 			name   : 'forge',

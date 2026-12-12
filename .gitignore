@@ -32,3 +32,6 @@ changelog.md
 *.launch
 /**/build/
 /**/logs
+
+# 本地依赖（喵呜档案导出机 jar，构建前放在 libs）
+/libs/*.jar
