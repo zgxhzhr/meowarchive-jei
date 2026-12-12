@@ -104,7 +104,16 @@ tasks.withType<JavaCompile> {
     }
 }
 
+// 上游 amecs-key-modifiers 的传递依赖 amecs-priority-key-mappings 已被作者用新版 Loom 重新发布，
+// 旧 Loom(1.17.20) 会拒绝加载（其 manifest 声明 Fabric-Loom-Version: 1.19.4，需 Java 25）。
+// JEI 只在运行期经 Mixin 字符串目标引用它，编译期用不到，故整体排除，避免工程无法配置。
+configurations.configureEach {
+    exclude(group = "de.siphalor.amecs.amecs-priority-key-mappings")
+}
+
 dependencies {
+    // 喵呜档案导出机（可选依赖，开发态 jar）：本 fork 依赖它，反之不成立
+    compileOnly(files("libs/meowarchive-fabric-1.18.2-1.5.0-dev.jar"))
     minecraft(
         group = "com.mojang",
         name = "minecraft",
@@ -135,16 +144,15 @@ dependencies {
         name = "amecs-api-legacy-${amecsMinecraftVersion}",
         version = amecsVersionFabric
     )
-    modCompileOnly(
-        group = "de.siphalor.amecs.amecs-key-modifiers",
-        name = "amecs-key-modifiers-${amecsMinecraftVersion}",
-        version = amecsKeyModifiersVersionFabric
-    )
-    modLocalRuntime(
-        group = "de.siphalor.amecs.amecs-key-modifiers",
-        name = "amecs-key-modifiers-${amecsMinecraftVersion}",
-        version = amecsKeyModifiersVersionFabric
-    )
+    // 上游 amecs-key-modifiers 的传递依赖 amecs-priority-key-mappings 现已被作者用新版 Loom 重新发布，
+    // 旧 Loom 会拒绝加载（Fabric-Loom-Version: 1.19.4 需要 Java 25）。JEI 只在运行期经 Mixin 字符串
+    // 目标引用它，编译期用不到，故在此排除，避免整个工程无法配置。
+    modCompileOnly("de.siphalor.amecs.amecs-key-modifiers:amecs-key-modifiers-${amecsMinecraftVersion}:${amecsKeyModifiersVersionFabric}") {
+        exclude(group = "de.siphalor.amecs.amecs-priority-key-mappings")
+    }
+    modLocalRuntime("de.siphalor.amecs.amecs-key-modifiers:amecs-key-modifiers-${amecsMinecraftVersion}:${amecsKeyModifiersVersionFabric}") {
+        exclude(group = "de.siphalor.amecs.amecs-priority-key-mappings")
+    }
     val jsr305 = "com.google.code.findbugs:jsr305:3.0.2"
     compileOnly(jsr305)
     testCompileOnly(jsr305)

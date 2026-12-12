@@ -116,6 +116,8 @@ val extractAppleSiliconLwjglNatives = tasks.register<Sync>("extractAppleSiliconL
 }
 
 dependencies {
+	// 喵呜档案导出机（可选依赖）：本 fork 依赖它，反之不成立
+	compileOnly(files("libs/meowarchive-forge-1.18.2-1.5.0.jar"))
 	dependencyProjects.forEach {
 		compileOnly(it)
 		testImplementation(it)
