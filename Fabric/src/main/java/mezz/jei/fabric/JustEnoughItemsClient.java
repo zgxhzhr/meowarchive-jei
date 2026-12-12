@@ -20,6 +20,14 @@ public class JustEnoughItemsClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		Translator.setLocaleSupplier(new MinecraftLocaleSupplier());
+
+		// 依赖方向：本 fork 依赖喵呜档案导出机；装了导出机就把配方导出能力注册进去
+		if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("meowarchive")) {
+			io.github.zgxhzhr.meowarchive.exporter.recipe.api.RecipeExportApi
+					.register(new mezz.jei.fabric.export.MeowArchiveRecipeProvider());
+			mezz.jei.fabric.export.RecipeDumpTrigger.register();
+		}
+
 		IServerConfig serverConfig = ServerConfig.getInstance();
 		ClientLifecycleHandler clientLifecycleHandler = new ClientLifecycleHandler(serverConfig);
 

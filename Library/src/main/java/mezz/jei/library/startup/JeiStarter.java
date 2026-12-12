@@ -172,6 +172,9 @@ public final class JeiStarter {
 		);
 		timer.stop();
 
+		// Modified by MeowArchive: 把 runtime 交给导出器使用（不导出时无副作用）
+		mezz.jei.common.export.ExportRuntime.set(jeiRuntime);
+
 		PluginCaller.callOnPlugins("Sending Runtime", plugins, p -> p.onRuntimeAvailable(jeiRuntime));
 
 		totalTime.stop();
