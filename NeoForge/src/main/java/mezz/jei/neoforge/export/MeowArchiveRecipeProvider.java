@@ -366,8 +366,14 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
         });
         // 稳定 id：基于内容签名而不是对象 hashCode（后者跨运行会变）
         StringBuilder sig = new StringBuilder();
-        record.inputs.forEach(in -> sig.append("i:").append(in.registerName).append(";"));
-        record.outputs.forEach(out -> sig.append("o:").append(out.registerName).append(";"));
+        // 签名必须覆盖流体（registerName 为空）以及数据组件，否则药水变体会撞成同一个 id
+        record.inputs.forEach(in -> sig.append("i:").append(in.kind).append('/')
+                .append(in.registerName).append('/').append(in.fluid).append('/')
+                .append(in.tag).append('x').append(in.count).append('/')
+                .append(in.variant).append(';'));
+        record.outputs.forEach(out -> sig.append("o:").append(out.registerName).append('/')
+                .append(out.fluid).append('x').append(out.count).append('/')
+                .append(out.variant).append(';'));
         if (record.type == null || record.type.isBlank()) {
             record.type = category.getRecipeType().getUid().toString();
         }
