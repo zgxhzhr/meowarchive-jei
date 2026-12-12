@@ -288,6 +288,13 @@ public class RecipeSlot implements IRecipeSlotView, IRecipeSlotDrawable {
 			background.draw(guiGraphics, x, y);
 		}
 
+		// Modified by MeowArchive: recipe export records the slot box and, when the
+		// clean-background mode is on, skips the ingredient/overlay entirely.
+		mezz.jei.library.export.RecipeExportSupport.recordSlot(x, y, this.rect.getWidth(), this.rect.getHeight());
+		if (mezz.jei.library.export.RecipeExportSupport.isSkippingIngredients()) {
+			return;
+		}
+
 		getDisplayedIngredient()
 			.ifPresent(ingredient -> drawIngredient(guiGraphics, ingredient, x, y));
 
