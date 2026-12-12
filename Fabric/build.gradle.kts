@@ -216,6 +216,8 @@ dependencies {
         version = amecsKeyModifiersVersionFabric
     )
     "clientGameTestCompileOnly"("org.jspecify:jspecify:1.0.1")
+    // 喵呜档案导出机（可选依赖）：本 fork 依赖它，反之不成立
+    compileOnly(files("libs/meowarchive-fabric-1.21.1-1.8.0-dev.jar"))
     compileOnly(mezzConfigApiDependency)
     modLocalRuntime(mezzConfigFabricDependency)
     compileOnly(mezzConfigGuiApiDependency)

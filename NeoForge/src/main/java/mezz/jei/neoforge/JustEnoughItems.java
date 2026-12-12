@@ -35,12 +35,13 @@ public class JustEnoughItems {
 		if (dist.isClient() && net.neoforged.fml.ModList.get().isLoaded("meowarchive")) {
 			io.github.zgxhzhr.meowarchive.exporter.recipe.api.RecipeExportApi
 					.register(new mezz.jei.neoforge.export.MeowArchiveRecipeProvider());
+			// Modified by MeowArchive: debug trigger + progress bar for recipe image export
+			// 只有装了导出机才注册，避免没装的用户踩到导出类的链接错误
+			eventBus.addListener(mezz.jei.neoforge.export.RecipeDumpTrigger::onClientTick);
+			eventBus.addListener(mezz.jei.neoforge.export.RecipeDumpTrigger::onRenderGui);
 		}
 		if (dist.isClient()) {
 			clientSafeRunner.registerClient();
-			// Modified by MeowArchive: debug trigger + progress bar for recipe image export
-			eventBus.addListener(mezz.jei.neoforge.export.RecipeDumpTrigger::onClientTick);
-			eventBus.addListener(mezz.jei.neoforge.export.RecipeDumpTrigger::onRenderGui);
 		}
 	}
 }
