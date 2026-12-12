@@ -28,6 +28,7 @@ import mezz.jei.common.util.ImmutableRect2i;
 import mezz.jei.common.util.MathUtil;
 import mezz.jei.common.util.SafeIngredientUtil;
 import mezz.jei.common.util.function.LazySupplier;
+import mezz.jei.library.export.RecipeExportSupport;
 import mezz.jei.library.gui.recipes.layout.builder.LegacyTooltipCallbackAdapter;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiComponent;
@@ -321,6 +322,13 @@ public class RecipeSlot implements IRecipeSlotView, IRecipeSlotDrawable {
 			background.draw(poseStack, x, y, IIngredientRenderContext.ICON);
 		}
 
+		// Modified by MeowArchive: recipe export records the slot box and, when the
+		// clean-background mode is on, skips the ingredient/highlight entirely.
+		RecipeExportSupport.recordSlot(x, y, this.rect.getWidth(), this.rect.getHeight());
+		if (RecipeExportSupport.isSkippingIngredients()) {
+			return;
+		}
+
 		RenderSystem.enableBlend();
 
 		Optional<ITypedIngredient<?>> displayedIngredient = getDisplayedIngredient();
@@ -348,6 +356,10 @@ public class RecipeSlot implements IRecipeSlotView, IRecipeSlotDrawable {
 
 	private void drawCandidatesBadge(PoseStack poseStack) {
 		if (!hasCandidates()) {
+			return;
+		}
+		// Modified by MeowArchive: the candidate badge is UI decoration, not recipe content
+		if (RecipeExportSupport.isExporting()) {
 			return;
 		}
 		Textures textures = Internal.getTextures();

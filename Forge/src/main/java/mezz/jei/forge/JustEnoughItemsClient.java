@@ -79,6 +79,17 @@ public class JustEnoughItemsClient {
 		subscriptions.register(RecipesUpdatedEvent.class, this::onRecipesUpdatedEvent);
 		subscriptions.register(GameShuttingDownEvent.class, e -> onGameShuttingDown());
 
+		// 依赖方向：本 fork 依赖喵呜档案导出机；装了导出机就把配方导出能力注册进去
+		if (net.minecraftforge.fml.ModList.get().isLoaded("meowarchive")) {
+			io.github.zgxhzhr.meowarchive.exporter.recipe.api.RecipeExportApi
+					.register(new mezz.jei.forge.export.MeowArchiveRecipeProvider());
+			// Modified by MeowArchive: debug trigger + progress bar for recipe image export
+			subscriptions.register(net.minecraftforge.event.TickEvent.ClientTickEvent.class,
+					mezz.jei.forge.export.RecipeDumpTrigger::onClientTick);
+			subscriptions.register(net.minecraftforge.client.event.RenderGuiEvent.Post.class,
+					mezz.jei.forge.export.RecipeDumpTrigger::onRenderGui);
+		}
+
 		IEventBus modEventBus = subscriptions.getModEventBus();
 		DeferredRegister<RecipeSerializer<?>> deferredRegister = DeferredRegister.create(ForgeRegistries.RECIPE_SERIALIZERS, ModIds.JEI_ID);
 		deferredRegister.register(modEventBus);
