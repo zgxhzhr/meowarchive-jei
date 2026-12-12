@@ -857,6 +857,11 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             target.stillTexture = ext.getStillTexture(fs);
             target.flowingTexture = ext.getFlowingTexture(fs);
             target.fluidColor = ext.getTintColor(fs);
+            // 药水颜色在组件里（PotionContents.getColor），流体类型的 tint 只是默认色
+            var potion = fs.get(net.minecraft.core.component.DataComponents.POTION_CONTENTS);
+            if (potion != null) {
+                target.fluidColor = potion.getColor();
+            }
             var image = io.github.zgxhzhr.meowarchive.exporter.render.FluidIconRenderer
                     .renderFlat(target, size);
             if (image == null) {
