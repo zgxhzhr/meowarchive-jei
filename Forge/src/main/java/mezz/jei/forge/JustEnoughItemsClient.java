@@ -88,6 +88,15 @@ public class JustEnoughItemsClient {
 		JeiChatEventHandler.register(subscriptions);
 		JeiChatTooltipEventHandler.register(subscriptions);
 		JeiInternalShowCommand.register(subscriptions);
+		// 依赖方向：本 fork 依赖喵呜档案导出机；装了导出机就把配方导出能力注册进去
+		if (net.minecraftforge.fml.ModList.get().isLoaded("meowarchive")) {
+			io.github.zgxhzhr.meowarchive.exporter.recipe.api.RecipeExportApi
+					.register(new mezz.jei.forge.export.MeowArchiveRecipeProvider());
+			subscriptions.register(net.minecraftforge.event.TickEvent.ClientTickEvent.class,
+					mezz.jei.forge.export.RecipeDumpTrigger::onClientTick);
+			subscriptions.register(net.minecraftforge.client.event.RenderGuiEvent.Post.class,
+					mezz.jei.forge.export.RecipeDumpTrigger::onRenderGui);
+		}
 		subscriptions.register(RegisterClientReloadListenersEvent.class, this::onRegisterReloadListenerEvent);
 		subscriptions.register(RegisterClientTooltipComponentFactoriesEvent.class, this::onRegisterClientTooltipEvent);
 		subscriptions.register(RecipesUpdatedEvent.class, this::onRecipesUpdatedEvent);
