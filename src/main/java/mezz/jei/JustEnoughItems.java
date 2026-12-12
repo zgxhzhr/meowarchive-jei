@@ -23,6 +23,13 @@ public class JustEnoughItems {
 			EventBusHelper.addLifecycleListener(modEventBus, FMLClientSetupEvent.class, setupEvent -> {
 				ClientLifecycleHandler clientLifecycleHandler = new ClientLifecycleHandler(networkHandler);
 				EventBusHelper.addLifecycleListener(modEventBus, FMLLoadCompleteEvent.class, loadCompleteEvent -> {
+					// 依赖方向：本 fork 依赖喵呜档案导出机；装了导出机就把配方导出能力注册进去。
+					// 必须放在加载完成阶段：导出机自己在模组构造期注册了一个"只枚举数据"的兜底提供方，
+					// 这里晚一步注册才能稳定覆盖它（后者覆盖前者）。
+					if (net.minecraftforge.fml.ModList.get().isLoaded("meowarchive")) {
+						io.github.zgxhzhr.meowarchive.exporter.recipe.api.RecipeExportApi
+							.register(new mezz.jei.export.MeowArchiveRecipeProvider());
+					}
 					clientLifecycleHandler.onLoadComplete();
 				});
 			});

@@ -39,10 +39,14 @@ group = "mezz.jei" // http://maven.apache.org/guides/mini/guide-naming-conventio
 sourceCompatibility = targetCompatibility = JavaVersion.VERSION_1_8
 compileJava {
 	sourceCompatibility = targetCompatibility = JavaVersion.VERSION_1_8
+	// 源码里有中文注释，按 UTF-8 读取，否则 Windows 上会被当成 GBK 报"不可映射字符"
+	options.encoding = 'UTF-8'
 }
 
 repositories {
-	maven { url 'http://repo1.maven.org/maven2' }
+	// repo1 的 http 端点已返回 501，改用 https（内容一致）
+	maven { url 'https://repo1.maven.org/maven2' }
+	mavenCentral()
 }
 
 sourceSets {
@@ -62,6 +66,8 @@ configurations {
 }
 
 dependencies {
+	// 本地依赖（喵呜档案导出机 forge jar，构建前放在 libs/）
+	compileOnly files('libs/meowarchive-forge-1.13.2-1.5.0.jar')
 	minecraft([
 		group  : "${project.forgegroup}",
 		name   : "forge",
