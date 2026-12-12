@@ -1,13 +1,101 @@
-[![Build Status](https://dvs1.progwml6.com/jenkins/job/JustEnoughItems-MC1.12/badge/icon)](https://dvs1.progwml6.com/jenkins/job/JustEnoughItems-MC1.12) [![](http://cf.way2muchnoise.eu/full_just-enough-items-jei_downloads.svg)](https://minecraft.curseforge.com/projects/jei) [![Discord](https://img.shields.io/discord/358816755646332941.svg?colorB=7289DA&logo=data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHYAAABWAgMAAABnZYq0AAAACVBMVEUAAB38%2FPz%2F%2F%2F%2Bm8P%2F9AAAAAXRSTlMAQObYZgAAAAFiS0dEAIgFHUgAAAAJcEhZcwAACxMAAAsTAQCanBgAAAAHdElNRQfhBxwQJhxy2iqrAAABoElEQVRIx7WWzdGEIAyGgcMeKMESrMJ6rILZCiiBg4eYKr%2Fd1ZAfgXFm98sJfAyGNwno3G9sLucgYGpQ4OGVRxQTREMDZjF7ILSWjoiHo1n%2BE03Aw8p7CNY5IhkYd%2F%2F6MtO3f8BNhR1QWnarCH4tr6myl0cWgUVNcfMcXACP1hKrGMt8wcAyxide7Ymcgqale7hN6846uJCkQxw6GG7h2MH4Czz3cLqD1zHu0VOXMfZjHLoYvsdd0Q7ZvsOkafJ1P4QXxrWFd14wMc60h8JKCbyQvImzlFjyGoZTKzohwWR2UzSONHhYXBQOaKKsySsahwGGDnb%2FiYPJw22sCqzirSULYy1qtHhXGbtgrM0oagBV4XiTJok3GoLoDNH8ooTmBm7ZMsbpFzi2bgPGoXWXME6XT%2BRJ4GLddxJ4PpQy7tmfoU2HPN6cKg%2BledKHBKlF8oNSt5w5g5o8eXhu1IOlpl5kGerDxIVT%2BztzKepulD8utXqpChamkzzuo7xYGk%2FkpSYuviLXun5bzdRf0Krejzqyz7Z3p0I1v2d6HmA07dofmS48njAiuMgAAAAASUVORK5CYII%3D)](https://discord.gg/sCQcWU2)
+# MeowArchive JEI
 
-# JustEnoughItems (JEI)
-[JustEnoughItems](https://minecraft.curseforge.com/projects/jei) is an Item and Recipe viewing mod for Minecraft with a focus on stability, performance, and ease of use.
+这是 [Just Enough Items (JEI)](https://github.com/mezz/JustEnoughItems) 的一个分支，**专门为
+[喵呜档案导出机 (MeowArchive Exporter)](https://github.com/zgxhzhr/meowarchive) 的配方导出功能而维护**。
 
-This means:
- * just items and recipes
- * clean API for developers
- * not a coremod – no dependencies other than Forge.
+两者是一体的：导出机负责"把配方变成交付物"（数据模型、归档、预览页、界面），本分支负责
+"把配方渲染成图并取出槽位数据"（离屏渲染、物品抑制、类别枚举、命名空间过滤）。单装其中任何一个
+都得不到完整的配方导出能力。
 
-### [JEI Developer Wiki](https://github.com/mezz/JustEnoughItems/wiki)
+- 本仓库：<https://github.com/zgxhzhr/meowarchive-jei>
+- 导出机：<https://github.com/zgxhzhr/meowarchive>
 
-IRC: [#JEI on EsperNet](https://webchat.esper.net/?nick=JEIGithub...&channels=JEI)
+## 为什么不是上游 JEI
+
+上游 JEI 没有"导出配方为图片"的能力，且这是上游明确不打算做的方向（它定位是游戏内查看器）。
+与其在上游外面用 mixin 打补丁（我们试过：批量渲染路径会绕过 mixin 钩子，静默失效），不如在
+JEI 自己的代码里加一层可控的导出支持。改动集中在几个文件，未改动任何上游行为的默认路径。
+
+## 依赖方向
+
+```
+MeowArchive Exporter（喵呜档案导出机）
+        ▲  提供 recipe.api（RecipeExportProvider / RecipeExportApi）
+        │  不依赖本分支，零第三方 jar 依赖
+        │
+     JEI fork（本仓库）—— compileOnly 依赖导出机 jar，运行时注册提供方
+```
+
+也就是说：**导出机不知道 JEI 的存在，本分支知道导出机的存在**。导出机在 `main`/`neoforge`
+侧只有 `recipe.api` 这一个入口，任何助手模组（JEI、REI 或自行实现）都能接入。
+
+安装本分支但没装导出机时，JEI 表现与上游一致，不会加载任何导出逻辑。
+
+## 与导出机的配对关系（具体分工）
+
+| 能力 | 归属 |
+|---|---|
+| 配方类别枚举、配方实例 → 画面 | 本分支 |
+| 离屏渲染、干净底图、物品图层（完整图 − 底图） | 本分支 |
+| 槽位矩形采集、候选角标与悬停高亮抑制 | 本分支 |
+| 命名空间过滤、纹饰变体排除、铁砧合成排除 | 本分支 |
+| 数据包原文读取、字段模型、JSON 归档、预览页、界面按钮 | 导出机 |
+
+## 本分支的改动
+
+- `src/main/java/mezz/jei/export/ExportSupport.java` — 新增。导出开关：抑制物品/流体图标，
+  只保留槽位底板与边框。
+- `src/main/java/mezz/jei/export/GuiCapture.java` — 新增。把一段 GUI 绘制塞进离屏帧缓冲再读
+  回来，产出配方底图。
+- `src/main/java/mezz/jei/gui/ingredients/GuiIngredient.java` — 修改 `draw(...)`：导出期只画槽位框，
+  跳过物品与流体图标。
+- `src/main/java/mezz/jei/export/MeowArchiveRecipeProvider.java` — 新增。实现导出机的
+  `RecipeExportProvider`：枚举、渲染、槽位矩形采集、物品/流体识别、机器归属与催化物。
+- `src/main/java/mezz/jei/JustEnoughItems.java` — 修改：初始化时若检测到 `meowarchive`
+  已加载，则把提供方注册给导出机。
+- `build.gradle` — 增加对导出机 jar 的 `compileOnly` 依赖。
+
+## 构建
+
+本分支**依赖导出机的 jar**。步骤：
+
+1. 构建导出机（`meowarchive` 仓库的 `1.13.2` 目录）：`gradlew build`
+2. 把产物 `meowarchive-forge-1.13.2-<ver>.jar` 放到本仓库 `libs/`
+3. 构建本分支：`gradlew build`
+
+`libs/*.jar` 已在 `.gitignore` 中，不进版本库（它是本地依赖，不是本仓库的源码）。
+
+产物形如 `jei-1.13.2-<ver>.jar`，与上游一致；modId 保持 `jei`（不改 id，
+否则 Create 等模组的 JEI 集成就不会加载）。
+
+## 许可
+
+本分支是上游 MIT 代码的衍生作品，同时承载我们自己的新增实现，因此采用**分层许可**：
+
+| 范围 | 许可 |
+|---|---|
+| 上游 JEI 原始代码（未改动的文件） | **MIT**，见 `LICENSE.txt`（原文保留，未修改） |
+| 我们在本分支新增与修改的内容（含对上游文件的改动） | **Mozilla Public License 2.0 (MPL-2.0)**，见 `LICENSE-MPL-2.0.txt` |
+
+这样做的依据：上游 MIT 允许再许可（sublicense），因此我们可以在**保留上游版权与许可声明**
+的前提下，把新增与修改部分以 MPL-2.0 发布；而未改动的上游文件仍按其原始 MIT 条款分发。
+
+MPL-2.0 的实务要求是"被覆盖文件的源码可得"——本仓库就是这些源码的公开位置；如果你分发修改后
+的 jar，需要同时提供对应源码（即本仓库的对应提交）。
+
+新增文件带 Exhibit A 声明头：
+
+```java
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+```
+
+详细的分文件清单见 `NOTICE.md`。
+
+## 上游
+
+- 上游仓库：<https://github.com/mezz/JustEnoughItems>
+- 分支基线：`1.13.2`，上游提交 `2d16f42`
+- 上游文档/API 说明仍适用；本分支只增加导出相关代码
+
