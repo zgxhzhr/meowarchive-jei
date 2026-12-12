@@ -16,6 +16,7 @@ import mezz.jei.api.runtime.IIngredientVisibility;
 import mezz.jei.common.util.ErrorUtil;
 import mezz.jei.common.util.ImmutableRect2i;
 import mezz.jei.common.util.IngredientTooltipHelper;
+import mezz.jei.library.export.RecipeExportSupport;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiComponent;
 import net.minecraft.client.renderer.Rect2i;
@@ -224,6 +225,14 @@ public class RecipeSlot extends GuiComponent implements IRecipeSlotView, IRecipe
 
 			if (background != null) {
 				background.draw(poseStack);
+			}
+
+			// Modified by MeowArchive: recipe export records the slot box and, when the
+			// clean-background mode is on, skips the ingredient/highlight entirely.
+			RecipeExportSupport.recordSlot(x, y, this.rect.getWidth(), this.rect.getHeight());
+			if (RecipeExportSupport.isSkippingIngredients()) {
+				poseStack.popPose();
+				return;
 			}
 
 			RenderSystem.enableBlend();
