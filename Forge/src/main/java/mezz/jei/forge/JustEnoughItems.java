@@ -33,5 +33,16 @@ public class JustEnoughItems {
 
 		JustEnoughItemsClientSafeRunner clientSafeRunner = new JustEnoughItemsClientSafeRunner(networkHandler, subscriptions, serverConfig);
 		DistExecutor.safeRunWhenOn(Dist.CLIENT, () -> clientSafeRunner::registerClient);
+		// 依赖方向：本 fork 依赖喵呜档案导出机；装了导出机就把配方导出能力注册进去
+		DistExecutor.safeRunWhenOn(Dist.CLIENT, () -> () -> {
+			if (net.minecraftforge.fml.ModList.get().isLoaded("meowarchive")) {
+				io.github.zgxhzhr.meowarchive.exporter.recipe.api.RecipeExportApi
+						.register(new mezz.jei.forge.export.MeowArchiveRecipeProvider());
+				// Modified by MeowArchive: debug trigger + progress bar for recipe image export
+				// 只有装了导出机才注册，避免没装的用户踩到导出类的链接错误
+				eventBus.addListener(mezz.jei.forge.export.RecipeDumpTrigger::onClientTick);
+				eventBus.addListener(mezz.jei.forge.export.RecipeDumpTrigger::onRenderGui);
+			}
+		});
 	}
 }
