@@ -573,6 +573,9 @@ public final class MeowArchiveRecipeProvider implements io.github.zgxhzhr.meowar
             catAllowed++;
             java.util.List<?> recipes = manager.createRecipeLookup((RecipeType) category.getRecipeType())
                     .includeHidden().get().toList();
+            // 每类别计数：便于和 JEI 界面显示的数量对照，定位漏导
+            io.github.zgxhzhr.meowarchive.exporter.ExporterLog.LOG.info(
+                    "CAT|{}|{}", uid, recipes.size());
             // GUI 导出只需要底图：每个类别渲染一条即可，其余跳过
             boolean guiOnly = io.github.zgxhzhr.meowarchive.exporter.recipe.api.RecipeExportApi
                     .guisOnly();
