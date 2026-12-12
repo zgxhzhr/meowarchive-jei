@@ -43,6 +43,8 @@ sourceSets {
 }
 
 dependencies {
+    // 喵呜档案导出机（可选依赖）：只在编译期可见，运行时靠 isModLoaded 判断
+    compileOnly(files("libs/meowarchive-neoforge-1.21.5-1.5.0.jar"))
     compileOnly(
         group = "org.spongepowered",
         name = "mixin",

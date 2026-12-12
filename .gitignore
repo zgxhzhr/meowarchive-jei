@@ -32,3 +32,8 @@ changelog.html
 /**/logs
 /**/runs/
 Changelog/changelog.md
+
+# 本地依赖（喵呜档案导出机 jar，构建前放在各模块 libs 下）
+NeoForge/libs/*.jar
+Fabric/libs/*.jar
+Library/libs/*.jar
